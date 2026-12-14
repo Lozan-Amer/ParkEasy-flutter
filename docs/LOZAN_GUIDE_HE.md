@@ -26,8 +26,8 @@
 4. **שכפול והתקנת חבילות:**
    ```
    cd C:\dev
-   git clone https://github.com/Ghazal-AbuShibly/ParkEasy-Flutter.git
-   cd ParkEasy-Flutter
+   git clone https://github.com/Lozan-Amer/ParkEasy-flutter.git
+   cd ParkEasy-flutter
    flutter pub get
    ```
 5. **קובץ הגדרות:** מעתיקים את `.env.example` ל־`.env` וממלאים

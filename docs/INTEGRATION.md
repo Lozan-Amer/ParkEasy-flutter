@@ -77,7 +77,7 @@ is deleted once the real login and logout are merged.
 
 ## 5. Getting started (Lozan)
 
-1. Clone `https://github.com/Ghazal-AbuShibly/ParkEasy-Flutter.git` into a
+1. Clone `https://github.com/Lozan-Amer/ParkEasy-flutter.git` into a
    path without Hebrew letters and outside OneDrive, then run `flutter pub get`.
    A Hebrew step-by-step version is in [LOZAN_GUIDE_HE.md](LOZAN_GUIDE_HE.md).
 2. Copy `.env.example` to `.env` and fill in the Supabase values

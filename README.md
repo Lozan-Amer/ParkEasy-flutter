@@ -75,7 +75,7 @@ docs/
 - Flutter 3.47 or newer (Dart 3.13), checked with `flutter doctor`
 - Android Studio with an Android emulator (API 34 or newer) or an Android phone
 - Windows users: keep the project in a short path **without Hebrew letters
-  and outside OneDrive**, for example `C:\dev\ParkEasy-Flutter`. Gradle fails
+  and outside OneDrive**, for example `C:\dev\ParkEasy-flutter`. Gradle fails
   on paths with Hebrew characters.
 - The Supabase URL and publishable key of the team's project (ask a team
   member; they are never stored in GitHub)
@@ -84,8 +84,8 @@ docs/
 
 1. Clone and get the packages:
    ```
-   git clone https://github.com/Ghazal-AbuShibly/ParkEasy-Flutter.git
-   cd ParkEasy-Flutter
+   git clone https://github.com/Lozan-Amer/ParkEasy-flutter.git
+   cd ParkEasy-flutter
    flutter pub get
    ```
 2. Create the configuration file. Copy `.env.example` to `.env` and fill in
