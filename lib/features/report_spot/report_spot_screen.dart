@@ -159,6 +159,13 @@ class _ReportSpotScreenState extends State<ReportSpotScreen> {
     }
   }
 
+  /// "דקה", "5 דקות" or "שעה", so the sentence reads well in Hebrew.
+  static String _durationText(int minutes) {
+    if (minutes == 1) return 'דקה';
+    if (minutes == 60) return 'שעה';
+    return '$minutes דקות';
+  }
+
   static String _messageFor(ReportSpotProblem problem) {
     switch (problem) {
       case ReportSpotProblem.lowAccuracy:
@@ -294,7 +301,7 @@ class _ReportSpotScreenState extends State<ReportSpotScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'הדיווח יוצג לנהגים $_departureMinutes דקות ועוד '
+                        'הדיווח יוצג לנהגים ${_durationText(_departureMinutes)} ועוד '
                         '${ReportSpotSettings.graceMinutes} דקות, ואז ייעלם לבד.',
                         style: theme.textTheme.bodyMedium,
                       ),
