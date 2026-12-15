@@ -5,11 +5,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/dev/dev_session_buttons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/time/server_clock.dart';
 import '../../core/utils/geo_utils.dart';
 import '../../models/parking_report.dart';
-import '../auth/logout_button.dart';
 import '../details/report_details_service.dart';
 import '../details/report_details_sheet.dart';
 import '../list/nearby_list_panel.dart';
@@ -22,6 +22,8 @@ import '../map/widgets/parking_map_view.dart';
 import '../map/widgets/same_point_chooser.dart';
 import '../navigation/navigation_chooser.dart';
 import '../navigation/navigation_service.dart';
+import '../report_spot/report_spot_button.dart';
+import '../report_spot/report_spot_screen.dart';
 import '../reports/reports_service.dart';
 import '../search/destination_search_screen.dart';
 import '../search/geocoding_service.dart';
@@ -279,6 +281,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (chosen != null && mounted) await _openDetails(chosen);
   }
 
+  /// Lozan, FR-10: opens S-4. After a saved report the map reloads.
+  Future<void> _openReportSpot() async {
+    final saved = await openReportSpotScreen(
+      context,
+      locationService: widget.locationService,
+    );
+    final reference = _referencePoint;
+    if (mounted && saved && reference != null) {
+      _loadReports(reference);
+    }
+  }
+
   void _navigateTo(ParkingReport report) {
     showNavigationChooser(
       context,
@@ -490,6 +504,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+                  // Lozan, FR-10: the "דווח על חניה פנויה" button, bottom-right
+                  // in RTL. Enabled only when the location is known (FR-5).
+                  PositionedDirectional(
+                    start: 16,
+                    // Leaves room for the "center on me" button.
+                    end: 88,
+                    bottom: 16,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ReportSpotButton(
+                        enabled: _phase == LocationPhase.located,
+                        onPressed: _openReportSpot,
+                      ),
+                    ),
+                  ),
                   // "Center on me", bottom-left in RTL (above the map credit).
                   if (_phase == LocationPhase.located)
                     PositionedDirectional(
@@ -518,10 +547,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ),
       ),
-      // INTEGRATION (Lozan, FR-10): the "דווח על חניה פנויה" button.
-      // It is enabled only when `_phase == LocationPhase.located` (FR-5).
-      // Open her report screen with Navigator.push; when it returns `true`
-      // (a report was saved), call _loadReports(_userPosition!).
     );
   }
 
@@ -575,8 +600,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       actions: [
-        // Lozan, FR-3: logout. AuthGate then shows the login screen.
-        LogoutButton(),
+        // INTEGRATION (Lozan, FR-3): add the logout button here.
+        DevSignOutButton(config: widget.config),
       ],
     );
   }
