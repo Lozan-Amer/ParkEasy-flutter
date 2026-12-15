@@ -5,11 +5,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/config/app_config.dart';
-import '../../core/dev/dev_session_buttons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/time/server_clock.dart';
 import '../../core/utils/geo_utils.dart';
 import '../../models/parking_report.dart';
+import '../auth/logout_button.dart';
 import '../details/report_details_service.dart';
 import '../details/report_details_sheet.dart';
 import '../list/nearby_list_panel.dart';
@@ -600,8 +600,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       actions: [
-        // INTEGRATION (Lozan, FR-3): add the logout button here.
-        DevSignOutButton(config: widget.config),
+        // Lozan, FR-3: logout. AuthGate then shows the login screen.
+        LogoutButton(),
       ],
     );
   }

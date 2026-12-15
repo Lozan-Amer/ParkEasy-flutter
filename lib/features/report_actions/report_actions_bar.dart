@@ -106,11 +106,16 @@ class _ReportActionsBarState extends State<ReportActionsBar> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 10),
-        OutlinedButton.icon(
+        FilledButton.icon(
           key: const Key('mark-taken'),
-          style: OutlinedButton.styleFrom(
+          style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(52),
-            foregroundColor: AppColors.oceanDeep,
+            backgroundColor: AppColors.oceanTeal,
+            foregroundColor: Colors.white,
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           onPressed: _busy
               ? null
@@ -128,6 +133,13 @@ class _ReportActionsBarState extends State<ReportActionsBar> {
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(52),
               foregroundColor: theme.colorScheme.error,
+              side: BorderSide(
+                color: theme.colorScheme.error.withValues(alpha: 0.6),
+                width: 1.5,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
             onPressed: _busy ? null : _confirmCancel,
             icon: const Icon(Icons.cancel_outlined),
