@@ -286,6 +286,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final saved = await openReportSpotScreen(
       context,
       locationService: widget.locationService,
+      fallbackPosition: _userPosition,
     );
     final reference = _referencePoint;
     if (mounted && saved && reference != null) {

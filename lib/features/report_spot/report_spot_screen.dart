@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/parking_report.dart';
@@ -13,12 +16,14 @@ Future<bool> openReportSpotScreen(
   BuildContext context, {
   required LocationService locationService,
   ReportSpotService? reportSpotService,
+  LatLng? fallbackPosition,
 }) async {
   final saved = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       builder: (_) => ReportSpotScreen(
         locationService: locationService,
         reportSpotService: reportSpotService,
+        fallbackPosition: fallbackPosition,
       ),
     ),
   );
@@ -37,10 +42,16 @@ class ReportSpotScreen extends StatefulWidget {
     super.key,
     required this.locationService,
     ReportSpotService? reportSpotService,
+    this.fallbackPosition,
   }) : reportSpotService = reportSpotService ?? ReportSpotService();
 
   final LocationService locationService;
   final ReportSpotService reportSpotService;
+
+  /// The position the map already shows. Used when a fresh position does
+  /// not arrive in time (for example in a browser on a computer); the
+  /// driver then has to confirm it by hand.
+  final LatLng? fallbackPosition;
 
   @override
   State<ReportSpotScreen> createState() => _ReportSpotScreenState();
@@ -91,11 +102,17 @@ class _ReportSpotScreenState extends State<ReportSpotScreen> {
     });
     LocationResult? result;
     try {
-      result = await widget.locationService.getCurrentLocation(
-        askPermission: false,
-      );
+      result = await widget.locationService
+          .getCurrentLocation(askPermission: false)
+          .timeout(ReportSpotSettings.locationWait);
     } catch (_) {
+      // Also a timeout: the browser did not answer in time.
       result = null;
+    }
+    final fallback = widget.fallbackPosition;
+    if ((result == null || !result.hasPosition) && fallback != null) {
+      // Accuracy unknown, so the driver must confirm the place (FR-12).
+      result = LocationResult.success(fallback, null);
     }
     if (!mounted) return;
     setState(() {
