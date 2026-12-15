@@ -188,6 +188,34 @@ void main() {
     },
   );
 
+  testWidgets('no fresh position in 10 seconds: the map position is used after '
+      'the driver confirms it', (tester) async {
+    final location = FakeLocationService([_accurate])
+      ..pending = Completer<LocationResult>();
+    final service = FakeReportSpotService();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: ReportSpotScreen(
+          locationService: location,
+          reportSpotService: service,
+          fallbackPosition: _here,
+        ),
+      ),
+    );
+    expect(find.text('מאתרים את המיקום שלך…'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 11));
+    expect(find.text('המיקום לא מדויק מספיק'), findsOneWidget);
+    expect(_submitEnabled(tester), isFalse);
+
+    await tester.tap(find.byKey(const Key('report-confirm-location')));
+    await tester.pump();
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+    expect(service.inserted.single['latitude'], _here.latitude);
+  });
+
   testWidgets('no location: explained, and the button is disabled', (
     tester,
   ) async {

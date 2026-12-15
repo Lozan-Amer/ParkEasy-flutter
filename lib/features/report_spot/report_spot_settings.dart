@@ -4,6 +4,10 @@ class ReportSpotSettings {
   ReportSpotSettings._(); // Only static members; never instantiated.
 
   /// G: grace minutes added to the expected departure time (FR-11).
+  /// How long S-4 waits for a fresh position before it falls back to the
+  /// position the map already shows.
+  static const Duration locationWait = Duration(seconds: 10);
+
   static const int graceMinutes = 10;
 
   /// A: the location must be at least this accurate to report (FR-12).
