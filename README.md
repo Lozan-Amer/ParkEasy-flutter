@@ -21,16 +21,15 @@ design and the data model, and it reuses the prototype's Supabase backend.
 | 1 | Main map, current location and permission handling | FR-4, FR-5, FR-7 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature1_Map_Location.pdf) |
 | 2 | Destination search | FR-6 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature2_Destination_Search.pdf) |
 | 3 | Nearby list, report details and navigation | FR-8, FR-13, FR-14 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature3_List_Details_Navigation.pdf) |
-| 4 | Sign up, log in, log out | FR-1, FR-3 | Lozan | to be added |
-| 5 | Report a free spot (expiry and accuracy rules) | FR-10 – FR-12 | Lozan | to be added |
-| 6 | "Taken" and cancel my report | FR-15, FR-26 | Lozan | to be added |
+| 4 | Sign up, log in, log out | FR-1, FR-3 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature4_Auth.pdf) |
+| 5 | Report a free spot (expiry and accuracy rules) | FR-10 – FR-12 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature5_Report_Spot.pdf) |
+| 6 | "Taken" and cancel my report | FR-15, FR-26 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature6_Report_Actions.pdf) |
 
 Feature PRDs: [docs/prd](docs/prd). How the team's work fits together:
 [docs/INTEGRATION.md](docs/INTEGRATION.md) (English) and
 [docs/LOZAN_GUIDE_HE.md](docs/LOZAN_GUIDE_HE.md) (Hebrew setup guide).
 
-Status: features 1–3 are implemented and tested. Features 4–6 are in
-progress (Lozan).
+Status: all six features are implemented and covered by automatic tests.
 
 ## Tech stack
 
@@ -62,7 +61,7 @@ lib/
     list/                nearby list under the map (feature 3)
     details/             report details S-5 (feature 3)
     navigation/          choosing Waze or Google Maps, S-6 (feature 3)
-test/                    unit and widget tests (123)
+test/                    unit and widget tests (186)
 integration_test/       on-device tests for a wrong phone clock
 docs/
   prd/                   feature PRDs (Word + PDF) and their screenshots
@@ -100,9 +99,8 @@ docs/
    the flag.
 
 Running without `.env` opens a screen that explains what is missing
-instead of crashing. Until the real login screen (FR-1) is merged, the
-debug build shows a temporary **"כניסת פיתוח"** button that signs in with
-the test account from `.env`.
+instead of crashing. Sign up in the app with an email and a password
+(FR-1); the temporary developer sign-in button was removed.
 
 ### Release build without test passwords
 
@@ -121,7 +119,7 @@ flutter analyze
 flutter test
 ```
 
-`flutter test` runs the unit and widget tests (123). Two extra tests run on
+`flutter test` runs the unit and widget tests (186). Two extra tests run on
 the emulator, with isolated test data (nothing is written to Supabase):
 
 ```
