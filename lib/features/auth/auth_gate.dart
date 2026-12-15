@@ -8,8 +8,8 @@ import 'login_screen.dart';
 /// Decides which screen to show: logged in → HomeScreen (S-2),
 /// logged out → LoginScreen (S-1).
 ///
-/// It listens to Supabase's auth stream, so after Lozan's login or logout
-/// code runs, this widget switches screens by itself. Her screens do not
+/// It listens to Supabase's auth stream, so after the login or logout
+/// code runs, this widget switches screens by itself. Those screens do not
 /// need to navigate to the map or back (NFR-3: no data without login).
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, required this.config});

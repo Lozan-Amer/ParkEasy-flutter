@@ -28,7 +28,8 @@ class NearbyReport {
 
 /// Reads parking reports from Supabase (table `parking_spots`).
 ///
-/// Read-only: creating and changing reports belongs to Lozan's features.
+/// Read-only: creating and changing reports is done by the report
+/// features (report_spot, report_actions).
 class ReportsService {
   ReportsService({this.client});
 

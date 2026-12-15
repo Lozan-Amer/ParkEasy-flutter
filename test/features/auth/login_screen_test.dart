@@ -17,8 +17,6 @@ import '../../helpers/auth_fakes.dart';
 const _config = AppConfig(
   supabaseUrl: 'https://example.supabase.co',
   supabaseKey: 'key',
-  devTestEmail: '',
-  devTestPassword: '',
 );
 
 Future<void> _pump(

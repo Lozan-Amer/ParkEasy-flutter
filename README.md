@@ -18,22 +18,21 @@ design and the data model, and it reuses the prototype's Supabase backend.
 
 | # | Feature | Requirements (PRD v1.0) | Owner | PRD |
 |---|---------|-------------------------|-------|-----|
-| 1 | Main map, current location and permission handling | FR-4, FR-5, FR-7 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature1_Map_Location.pdf) |
-| 2 | Destination search | FR-6 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature2_Destination_Search.pdf) |
-| 3 | Nearby list, report details and navigation | FR-8, FR-13, FR-14 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature3_List_Details_Navigation.pdf) |
-| 4 | Sign up, log in, log out | FR-1, FR-3 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature4_Auth.pdf) |
-| 5 | Report a free spot (expiry and accuracy rules) | FR-10 – FR-12 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature5_Report_Spot.pdf) |
-| 6 | "Taken" and cancel my report | FR-15, FR-26 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature6_Report_Actions.pdf) |
+| 1 | Main map, current location and permission handling | FR-4, FR-5, FR-7 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature1_Map_Location.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature1_Map_Location.docx) |
+| 2 | Destination search | FR-6 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature2_Destination_Search.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature2_Destination_Search.docx) |
+| 3 | Nearby list, report details and navigation | FR-8, FR-13, FR-14 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature3_List_Details_Navigation.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature3_List_Details_Navigation.docx) |
+| 4 | Sign up, log in, log out | FR-1, FR-3 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature4_Auth.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature4_Auth.docx) |
+| 5 | Report a free spot (expiry and accuracy rules) | FR-10 – FR-12 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature5_Report_Spot.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature5_Report_Spot.docx) |
+| 6 | "Taken" and cancel my report | FR-15, FR-26 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature6_Report_Actions.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature6_Report_Actions.docx) |
 
-Feature PRDs: [docs/prd](docs/prd). How the team's work fits together:
-[docs/INTEGRATION.md](docs/INTEGRATION.md) (English) and
-[docs/LOZAN_GUIDE_HE.md](docs/LOZAN_GUIDE_HE.md) (Hebrew setup guide).
+Feature PRDs: [docs/prd](docs/prd), one document per feature, each
+naming the student responsible for it.
 
 Status: all six features are implemented and covered by automatic tests.
 
 ## Tech stack
 
-- Flutter 3.47 / Dart 3.13, Android (main target) and iOS
+- Flutter 3.47 / Dart 3.13, Android (main target), iOS and web (Chrome)
 - Supabase (authentication and PostgreSQL database), through `supabase_flutter`
 - `flutter_map` + `latlong2` (OpenStreetMap map), `geolocator` (location),
   `http` (destination search through Nominatim), `url_launcher` (navigation apps)
@@ -50,10 +49,9 @@ lib/
     theme/               colors and theme taken from the prototype
     time/                ServerClock: the server's time for expiry (NFR-11)
     widgets/             shared widgets (missing-settings screen)
-    dev/                 temporary developer sign-in (debug only)
   models/                ParkingReport and PaymentType
   features/
-    auth/                AuthGate + login screen (S-1)
+    auth/                AuthGate, login and sign-up screen S-1, logout (feature 4)
     home/                main screen (S-2)
     map/                 map, location service, markers (feature 1)
     reports/             loading the active reports around a point
@@ -61,18 +59,19 @@ lib/
     list/                nearby list under the map (feature 3)
     details/             report details S-5 (feature 3)
     navigation/          choosing Waze or Google Maps, S-6 (feature 3)
+    report_spot/         reporting a free spot, S-4 (feature 5)
+    report_actions/      "taken" and cancel my report (feature 6)
 test/                    unit and widget tests (189)
 integration_test/       on-device tests for a wrong phone clock
 docs/
   prd/                   feature PRDs (Word + PDF) and their screenshots
-  INTEGRATION.md         how the features connect (English)
-  LOZAN_GUIDE_HE.md      setup and integration guide in Hebrew
 ```
 
 ## Requirements
 
 - Flutter 3.47 or newer (Dart 3.13), checked with `flutter doctor`
-- Android Studio with an Android emulator (API 34 or newer) or an Android phone
+- Android Studio with an Android emulator (API 34 or newer) or an Android
+  phone, or the Chrome browser
 - Windows users: keep the project in a short path **without Hebrew letters
   and outside OneDrive**, for example `C:\dev\ParkEasy-flutter`. Gradle fails
   on paths with Hebrew characters.
@@ -88,25 +87,29 @@ docs/
    flutter pub get
    ```
 2. Create the configuration file. Copy `.env.example` to `.env` and fill in
-   `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Optionally add a test
-   account for the temporary developer sign-in (`DEV_TEST_EMAIL`,
-   `DEV_TEST_PASSWORD`). `.env` is ignored by Git and must never be committed.
+   `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. `.env` is ignored by Git
+   and must never be committed.
 3. Start an emulator and run:
    ```
    flutter run --dart-define-from-file=.env
    ```
    In VS Code you can press F5 instead: `.vscode/launch.json` already passes
    the flag.
+4. To run in the browser instead of an emulator:
+   ```
+   flutter run -d chrome --dart-define-from-file=.env
+   ```
+   A computer has no GPS, so the browser's location is less accurate. The
+   report screen then asks the driver to confirm the location by hand.
 
 Running without `.env` opens a screen that explains what is missing
 instead of crashing. Sign up in the app with an email and a password
-(FR-1); the temporary developer sign-in button was removed.
+(FR-1).
 
-### Release build without test passwords
+### Release build
 
-The temporary developer sign-in exists only in debug builds. For a release
-build, create `release.env` with only `SUPABASE_URL` and
-`SUPABASE_PUBLISHABLE_KEY` (it is ignored by git, like `.env`), then:
+Create `release.env` with `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`
+(it is ignored by git, like `.env`), then:
 
 ```
 flutter build apk --release --dart-define-from-file=release.env
@@ -147,9 +150,6 @@ monotonic timer. Neither is affected by changing the phone's clock.
   `.gitignore`; `.env.example` shows only the key names.
 - The app uses only the Supabase **publishable (anon) key**. Access to data
   is enforced by the database's row-level security rules.
-- Release builds never contain the test account: the developer sign-in
-  exists only in debug builds, and `release.env` holds only the URL and
-  the publishable key.
 - APK files and other build output are not committed (`/build/` is ignored).
 
 ## Team workflow
@@ -157,4 +157,4 @@ monotonic timer. Neither is affected by changing the phone's clock.
 `main` always compiles. Each person works on their own branch
 (`feature/<name>-<feature>`), commits from their own GitHub account, and
 merges through a pull request after `flutter analyze` and `flutter test`
-pass. Details: [docs/INTEGRATION.md](docs/INTEGRATION.md).
+pass. The commit history shows each student's own work.

@@ -296,7 +296,7 @@ class _ReportDetailsSheetState extends State<ReportDetailsSheet> {
           icon: const Icon(Icons.navigation),
           label: const Text('נווט'),
         ),
-        // Lozan, FR-15 / FR-26: the "נתפסה" and "בטל דיווח" buttons.
+        // FR-15 / FR-26: the "נתפסה" and "בטל דיווח" buttons.
         // After an action the sheet closes with `true`, so the map
         // reloads and the report disappears. ("דיווח שגוי", FR-16, is
         // not in Sprint 01.)

@@ -281,7 +281,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (chosen != null && mounted) await _openDetails(chosen);
   }
 
-  /// Lozan, FR-10: opens S-4. After a saved report the map reloads.
+  /// FR-10: opens S-4. After a saved report the map reloads.
   Future<void> _openReportSpot() async {
     final saved = await openReportSpotScreen(
       context,
@@ -505,7 +505,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  // Lozan, FR-10: the "דווח על חניה פנויה" button, bottom-right
+                  // FR-10: the "דווח על חניה פנויה" button, bottom-right
                   // in RTL. Enabled only when the location is known (FR-5).
                   PositionedDirectional(
                     start: 16,
@@ -601,7 +601,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       actions: [
-        // Lozan, FR-3: logout. AuthGate then shows the login screen.
+        // FR-3: logout. AuthGate then shows the login screen.
         LogoutButton(),
       ],
     );
