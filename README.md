@@ -61,7 +61,7 @@ lib/
     list/                nearby list under the map (feature 3)
     details/             report details S-5 (feature 3)
     navigation/          choosing Waze or Google Maps, S-6 (feature 3)
-test/                    unit and widget tests (186)
+test/                    unit and widget tests (188)
 integration_test/       on-device tests for a wrong phone clock
 docs/
   prd/                   feature PRDs (Word + PDF) and their screenshots
@@ -119,7 +119,7 @@ flutter analyze
 flutter test
 ```
 
-`flutter test` runs the unit and widget tests (186). Two extra tests run on
+`flutter test` runs the unit and widget tests (188). Two extra tests run on
 the emulator, with isolated test data (nothing is written to Supabase):
 
 ```
