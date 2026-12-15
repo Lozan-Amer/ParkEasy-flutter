@@ -30,10 +30,17 @@ enum NavigationOutcome {
 /// Read-only: unlike the prototype, opening navigation does not change the
 /// report in the database (the prototype shortened its expiry time).
 class NavigationService {
-  NavigationService({Future<bool> Function(Uri uri)? launcher})
-    : _launch = launcher ?? _launchExternally;
+  NavigationService({
+    Future<bool> Function(Uri uri)? launcher,
+    this.isWeb = kIsWeb,
+  }) : _launch = launcher ?? _launchExternally;
 
   final Future<bool> Function(Uri uri) _launch;
+
+  /// True in a browser. A browser cannot open `waze://` or
+  /// `google.navigation:` links (it opens an empty tab and still reports
+  /// success), so there the web link is used directly.
+  final bool isWeb;
 
   /// Coordinates with 6 decimals (about 10 cm) and a dot, in any locale.
   static String _coord(double value) => value.toStringAsFixed(6);
@@ -70,7 +77,7 @@ class NavigationService {
     double lat,
     double lng,
   ) async {
-    if (await _tryLaunch(appUri(app, lat, lng))) {
+    if (!isWeb && await _tryLaunch(appUri(app, lat, lng))) {
       return NavigationOutcome.openedApp;
     }
     if (await _tryLaunch(webUri(app, lat, lng))) {
