@@ -156,103 +156,149 @@ class _ReportSpotScreenState extends State<ReportSpotScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('דיווח על חניה פנויה')),
       body: SafeArea(
-        child: ListView(
+        // Not a lazy list: the whole form is built at once, so the
+        // submit button exists even when it is below the visible area.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          children: [
-            _LocationCard(
-              state: _locationState,
-              accuracyMeters: _location?.accuracyMeters,
-              accurate: _accurate,
-              onRetry: _saving ? null : _locate,
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'תוך כמה זמן החניה תתפנה?',
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final minutes in ReportSpotSettings.departureOptions)
-                  ChoiceChip(
-                    key: Key('departure-$minutes'),
-                    label: Text(minutes == 60 ? 'שעה' : '$minutes דק׳'),
-                    selected: _departureMinutes == minutes,
-                    onSelected: _saving
-                        ? null
-                        : (_) => setState(() => _departureMinutes = minutes),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text('סוג החניה', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final type in PaymentType.values)
-                  ChoiceChip(
-                    key: Key('type-${type.dbValue}'),
-                    label: Text(type.label),
-                    selected: _paymentType == type,
-                    onSelected: _saving
-                        ? null
-                        : (_) => setState(() => _paymentType = type),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            TextField(
-              key: const Key('report-note'),
-              controller: _noteController,
-              enabled: !_saving,
-              maxLength: ReportSpotSettings.maxNoteLength,
-              decoration: const InputDecoration(
-                labelText: 'הערה (לא חובה)',
-                hintText: 'למשל: ליד הכניסה לבניין',
-                border: OutlineInputBorder(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _LocationCard(
+                state: _locationState,
+                accuracyMeters: _location?.accuracyMeters,
+                accurate: _accurate,
+                onRetry: _saving ? null : _locate,
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'הדיווח יוצג לנהגים $_departureMinutes דקות ועוד '
-              '${ReportSpotSettings.graceMinutes} דקות, ואז ייעלם לבד.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: theme.colorScheme.error,
-                      fontWeight: FontWeight.w600,
+              const SizedBox(height: 24),
+              const _SectionTitle(
+                icon: Icons.schedule,
+                text: 'תוך כמה זמן החניה תתפנה?',
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final minutes in ReportSpotSettings.departureOptions)
+                    ChoiceChip(
+                      key: Key('departure-$minutes'),
+                      label: Text(minutes == 60 ? 'שעה' : '$minutes דק׳'),
+                      selected: _departureMinutes == minutes,
+                      selectedColor: AppColors.oceanTeal,
+                      checkmarkColor: Colors.white,
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: _departureMinutes == minutes
+                            ? Colors.white
+                            : AppColors.oceanDeep,
+                      ),
+                      onSelected: _saving
+                          ? null
+                          : (_) => setState(() => _departureMinutes = minutes),
                     ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const _SectionTitle(icon: Icons.local_parking, text: 'סוג החניה'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final type in PaymentType.values)
+                    ChoiceChip(
+                      key: Key('type-${type.dbValue}'),
+                      label: Text(type.label),
+                      selected: _paymentType == type,
+                      selectedColor: AppColors.oceanTeal,
+                      checkmarkColor: Colors.white,
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: _paymentType == type
+                            ? Colors.white
+                            : AppColors.oceanDeep,
+                      ),
+                      onSelected: _saving
+                          ? null
+                          : (_) => setState(() => _paymentType = type),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              TextField(
+                key: const Key('report-note'),
+                controller: _noteController,
+                enabled: !_saving,
+                maxLength: ReportSpotSettings.maxNoteLength,
+                decoration: const InputDecoration(
+                  labelText: 'הערה (לא חובה)',
+                  hintText: 'למשל: ליד הכניסה לבניין',
+                  prefixIcon: Icon(Icons.edit_note),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(16)),
                   ),
                 ),
               ),
-            FilledButton.icon(
-              key: const Key('report-submit'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.oceanMint.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: AppColors.oceanTeal),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'הדיווח יוצג לנהגים $_departureMinutes דקות ועוד '
+                        '${ReportSpotSettings.graceMinutes} דקות, ואז ייעלם לבד.',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              onPressed: _canSubmit ? _submit : null,
-              icon: _saving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2.5),
-                    )
-                  : const Icon(Icons.campaign_outlined),
-              label: Text(_saving ? 'שומר…' : 'פרסום הדיווח'),
-            ),
-          ],
+              const SizedBox(height: 16),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: theme.colorScheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              FilledButton.icon(
+                key: const Key('report-submit'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                  backgroundColor: AppColors.oceanTeal,
+                  textStyle: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onPressed: _canSubmit ? _submit : null,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    : const Icon(Icons.campaign_outlined),
+                label: Text(_saving ? 'שומר…' : 'פרסום הדיווח'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -314,8 +360,19 @@ class _LocationCard extends StatelessWidget {
         }
     }
 
-    return Card(
-      margin: EdgeInsets.zero,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.45), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.12),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
@@ -356,6 +413,33 @@ class _LocationCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A section heading with a small icon.
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 22, color: AppColors.oceanTeal),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: AppColors.oceanDeep,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
