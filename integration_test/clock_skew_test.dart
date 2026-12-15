@@ -32,8 +32,6 @@ const _url = String.fromEnvironment('SUPABASE_URL');
 const _config = AppConfig(
   supabaseUrl: 'https://example.supabase.co',
   supabaseKey: 'public-key',
-  devTestEmail: '',
-  devTestPassword: '',
 );
 
 const _here = LatLng(32.7, 35.5);

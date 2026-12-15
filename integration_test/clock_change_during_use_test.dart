@@ -25,8 +25,6 @@ const _url = String.fromEnvironment('SUPABASE_URL');
 const _config = AppConfig(
   supabaseUrl: 'https://example.supabase.co',
   supabaseKey: 'public-key',
-  devTestEmail: '',
-  devTestPassword: '',
 );
 
 void main() {
