@@ -115,6 +115,23 @@ void main() {
       expect(tried.single.scheme, 'waze');
     });
 
+    test('in a browser the web link opens directly, never waze://', () async {
+      final tried = <Uri>[];
+      final service = NavigationService(
+        isWeb: true,
+        launcher: (uri) async {
+          tried.add(uri);
+          return true;
+        },
+      );
+      expect(
+        await service.navigate(NavigationApp.waze, 32, 34),
+        NavigationOutcome.openedBrowser,
+      );
+      expect(tried.single.scheme, 'https');
+      expect(tried.single.host, 'waze.com');
+    });
+
     test('app not installed: the browser opens instead', () async {
       final tried = <Uri>[];
       final service = NavigationService(
