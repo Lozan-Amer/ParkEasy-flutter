@@ -11,6 +11,7 @@ import '../map/map_settings.dart';
 import '../map/widgets/map_message_card.dart';
 import '../navigation/navigation_chooser.dart';
 import '../navigation/navigation_service.dart';
+import '../report_actions/report_actions_bar.dart';
 import 'report_details_service.dart';
 
 /// Opens S-5 for [reportId] as a sheet over the map.
@@ -295,10 +296,14 @@ class _ReportDetailsSheetState extends State<ReportDetailsSheet> {
           icon: const Icon(Icons.navigation),
           label: const Text('נווט'),
         ),
-        // INTEGRATION (Lozan, FR-15 / FR-16 / FR-26): the "נתפסה",
-        // "דיווח שגוי" and "בטל דיווח" buttons are added here, under "נווט".
-        // After a successful action, pop the sheet with `true` so the map
-        // reloads and the report disappears.
+        // Lozan, FR-15 / FR-26: the "נתפסה" and "בטל דיווח" buttons.
+        // After an action the sheet closes with `true`, so the map
+        // reloads and the report disappears. ("דיווח שגוי", FR-16, is
+        // not in Sprint 01.)
+        ReportActionsBar(
+          report: report,
+          onReportInactive: () => Navigator.of(context).pop(true),
+        ),
       ],
     );
   }
