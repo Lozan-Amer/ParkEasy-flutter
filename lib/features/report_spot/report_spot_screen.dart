@@ -1,0 +1,361 @@
+import 'package:flutter/material.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../models/parking_report.dart';
+import '../map/location_service.dart';
+import 'report_spot_rules.dart';
+import 'report_spot_service.dart';
+import 'report_spot_settings.dart';
+
+/// Opens S-4 from the map. Returns true when a report was saved, so the
+/// map reloads and shows it.
+Future<bool> openReportSpotScreen(
+  BuildContext context, {
+  required LocationService locationService,
+  ReportSpotService? reportSpotService,
+}) async {
+  final saved = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(
+      builder: (_) => ReportSpotScreen(
+        locationService: locationService,
+        reportSpotService: reportSpotService,
+      ),
+    ),
+  );
+  return saved ?? false;
+}
+
+enum _LocationState { locating, ready, unavailable }
+
+/// S-4 · Report a free parking spot (FR-10, FR-11, FR-12, US-4).
+///
+/// The report is always saved at the driver's CURRENT position, which the
+/// screen reads again when it opens. With the default choices a report
+/// takes two taps: the button on the map and "פרסום הדיווח".
+class ReportSpotScreen extends StatefulWidget {
+  ReportSpotScreen({
+    super.key,
+    required this.locationService,
+    ReportSpotService? reportSpotService,
+  }) : reportSpotService = reportSpotService ?? ReportSpotService();
+
+  final LocationService locationService;
+  final ReportSpotService reportSpotService;
+
+  @override
+  State<ReportSpotScreen> createState() => _ReportSpotScreenState();
+}
+
+class _ReportSpotScreenState extends State<ReportSpotScreen> {
+  final _noteController = TextEditingController();
+
+  _LocationState _locationState = _LocationState.locating;
+  LocationResult? _location;
+
+  int _departureMinutes = ReportSpotSettings.defaultDepartureMinutes;
+  PaymentType _paymentType = PaymentType.free;
+
+  bool _saving = false;
+  String? _error;
+
+  bool get _accurate =>
+      ReportSpotRules.isAccurateEnough(_location?.accuracyMeters);
+
+  bool get _canSubmit =>
+      _locationState == _LocationState.ready && _accurate && !_saving;
+
+  @override
+  void initState() {
+    super.initState();
+    _locate();
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  /// Reads the position again, so the report is placed where the driver
+  /// is now and its accuracy is known (FR-12).
+  Future<void> _locate() async {
+    setState(() {
+      _locationState = _LocationState.locating;
+      _error = null;
+    });
+    LocationResult? result;
+    try {
+      result = await widget.locationService.getCurrentLocation(
+        askPermission: false,
+      );
+    } catch (_) {
+      result = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _location = result;
+      _locationState = (result != null && result.hasPosition)
+          ? _LocationState.ready
+          : _LocationState.unavailable;
+    });
+  }
+
+  Future<void> _submit() async {
+    final location = _location;
+    if (!_canSubmit || location == null || location.position == null) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.reportSpotService.createReport(
+        position: location.position!,
+        accuracyMeters: location.accuracyMeters,
+        departureMinutes: _departureMinutes,
+        paymentType: _paymentType,
+        note: _noteController.text,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'הדיווח פורסם. תודה! '
+            '+${ReportSpotSettings.pointsPerReport} נקודות',
+          ),
+        ),
+      );
+      Navigator.of(context).pop(true);
+    } on ReportSpotException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = _messageFor(error.problem);
+      });
+    }
+  }
+
+  static String _messageFor(ReportSpotProblem problem) {
+    switch (problem) {
+      case ReportSpotProblem.lowAccuracy:
+        return 'המיקום לא מדויק מספיק כדי לדווח. '
+            'נסו שוב במקום פתוח.';
+      case ReportSpotProblem.duplicateNearby:
+        return 'כבר יש לך דיווח פעיל קרוב למקום הזה. '
+            'אפשר לבטל אותו ולדווח מחדש.';
+      case ReportSpotProblem.notLoggedIn:
+        return 'צריך להיכנס לחשבון כדי לדווח.';
+      case ReportSpotProblem.network:
+        return 'הדיווח לא נשמר. בדקו את החיבור לאינטרנט ונסו שוב.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('דיווח על חניה פנויה')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            _LocationCard(
+              state: _locationState,
+              accuracyMeters: _location?.accuracyMeters,
+              accurate: _accurate,
+              onRetry: _saving ? null : _locate,
+            ),
+            const SizedBox(height: 24),
+            Text(
+              'תוך כמה זמן החניה תתפנה?',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final minutes in ReportSpotSettings.departureOptions)
+                  ChoiceChip(
+                    key: Key('departure-$minutes'),
+                    label: Text(minutes == 60 ? 'שעה' : '$minutes דק׳'),
+                    selected: _departureMinutes == minutes,
+                    onSelected: _saving
+                        ? null
+                        : (_) => setState(() => _departureMinutes = minutes),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Text('סוג החניה', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final type in PaymentType.values)
+                  ChoiceChip(
+                    key: Key('type-${type.dbValue}'),
+                    label: Text(type.label),
+                    selected: _paymentType == type,
+                    onSelected: _saving
+                        ? null
+                        : (_) => setState(() => _paymentType = type),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            TextField(
+              key: const Key('report-note'),
+              controller: _noteController,
+              enabled: !_saving,
+              maxLength: ReportSpotSettings.maxNoteLength,
+              decoration: const InputDecoration(
+                labelText: 'הערה (לא חובה)',
+                hintText: 'למשל: ליד הכניסה לבניין',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'הדיווח יוצג לנהגים $_departureMinutes דקות ועוד '
+              '${ReportSpotSettings.graceMinutes} דקות, ואז ייעלם לבד.',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 16),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color: theme.colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            FilledButton.icon(
+              key: const Key('report-submit'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+              ),
+              onPressed: _canSubmit ? _submit : null,
+              icon: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    )
+                  : const Icon(Icons.campaign_outlined),
+              label: Text(_saving ? 'שומר…' : 'פרסום הדיווח'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shows where the report will be placed and whether the position is
+/// accurate enough (FR-12).
+class _LocationCard extends StatelessWidget {
+  const _LocationCard({
+    required this.state,
+    required this.accuracyMeters,
+    required this.accurate,
+    required this.onRetry,
+  });
+
+  final _LocationState state;
+  final double? accuracyMeters;
+  final bool accurate;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final IconData icon;
+    final Color color;
+    final String title;
+    final String message;
+    var showRetry = false;
+
+    switch (state) {
+      case _LocationState.locating:
+        icon = Icons.my_location;
+        color = AppColors.oceanTeal;
+        title = 'מאתרים את המיקום שלך…';
+        message = 'הדיווח יישמר במקום שבו את/ה נמצא/ת עכשיו.';
+      case _LocationState.unavailable:
+        icon = Icons.location_off_outlined;
+        color = Theme.of(context).colorScheme.error;
+        title = 'אין מיקום';
+        message = 'בלי מיקום אי אפשר לדווח על חניה.';
+        showRetry = true;
+      case _LocationState.ready:
+        final meters = accuracyMeters?.round();
+        if (accurate) {
+          icon = Icons.check_circle_outline;
+          color = AppColors.success;
+          title = 'הדיווח יישמר במיקום הנוכחי שלך';
+          message = 'דיוק המיקום: כ־$meters מ׳.';
+        } else {
+          icon = Icons.gps_not_fixed;
+          color = Theme.of(context).colorScheme.error;
+          title = 'המיקום לא מדויק מספיק';
+          message = meters == null
+              ? 'דיוק המיקום לא ידוע. נדרש דיוק של '
+                    '${ReportSpotSettings.maxAccuracyMeters.round()} מ׳ לפחות.'
+              : 'דיוק המיקום כ־$meters מ׳. נדרש דיוק של '
+                    '${ReportSpotSettings.maxAccuracyMeters.round()} מ׳ לפחות.';
+          showRetry = true;
+        }
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            if (state == _LocationState.locating)
+              const SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(strokeWidth: 3),
+              )
+            else
+              Icon(icon, color: color, size: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(message),
+                  // Under the text, so it fits a narrow screen with
+                  // large text (NFR-9).
+                  if (showRetry)
+                    TextButton.icon(
+                      key: const Key('report-retry-location'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('נסה שוב'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
