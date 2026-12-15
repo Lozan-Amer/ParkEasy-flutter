@@ -167,6 +167,27 @@ void main() {
     },
   );
 
+  testWidgets(
+    'FR-12: an inaccurate position can be confirmed by hand and reported',
+    (tester) async {
+      final service = FakeReportSpotService();
+      await _open(
+        tester,
+        location: FakeLocationService([_inaccurate]),
+        service: service,
+      );
+
+      expect(_submitEnabled(tester), isFalse);
+      await tester.tap(find.byKey(const Key('report-confirm-location')));
+      await tester.pump();
+      expect(_submitEnabled(tester), isTrue);
+
+      await _tapSubmit(tester);
+      await tester.pumpAndSettle();
+      expect(service.inserted, hasLength(1));
+    },
+  );
+
   testWidgets('no location: explained, and the button is disabled', (
     tester,
   ) async {

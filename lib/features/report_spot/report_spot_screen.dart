@@ -58,11 +58,16 @@ class _ReportSpotScreenState extends State<ReportSpotScreen> {
   bool _saving = false;
   String? _error;
 
+  /// The driver ticked "I am next to the spot" for an inaccurate position.
+  bool _locationConfirmed = false;
+
   bool get _accurate =>
       ReportSpotRules.isAccurateEnough(_location?.accuracyMeters);
 
   bool get _canSubmit =>
-      _locationState == _LocationState.ready && _accurate && !_saving;
+      _locationState == _LocationState.ready &&
+      (_accurate || _locationConfirmed) &&
+      !_saving;
 
   @override
   void initState() {
@@ -81,6 +86,7 @@ class _ReportSpotScreenState extends State<ReportSpotScreen> {
   Future<void> _locate() async {
     setState(() {
       _locationState = _LocationState.locating;
+      _locationConfirmed = false;
       _error = null;
     });
     LocationResult? result;
@@ -112,6 +118,7 @@ class _ReportSpotScreenState extends State<ReportSpotScreen> {
       await widget.reportSpotService.createReport(
         position: location.position!,
         accuracyMeters: location.accuracyMeters,
+        locationConfirmedByUser: _locationConfirmed,
         departureMinutes: _departureMinutes,
         paymentType: _paymentType,
         note: _noteController.text,
@@ -169,6 +176,22 @@ class _ReportSpotScreenState extends State<ReportSpotScreen> {
                 accurate: _accurate,
                 onRetry: _saving ? null : _locate,
               ),
+              if (_locationState == _LocationState.ready && !_accurate)
+                CheckboxListTile(
+                  key: const Key('report-confirm-location'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  activeColor: AppColors.oceanTeal,
+                  value: _locationConfirmed,
+                  onChanged: _saving
+                      ? null
+                      : (value) =>
+                            setState(() => _locationConfirmed = value ?? false),
+                  title: const Text('אני נמצא/ת ליד החניה'),
+                  subtitle: const Text(
+                    'לדווח במיקום שמוצג במפה, גם אם הוא לא מדויק.',
+                  ),
+                ),
               const SizedBox(height: 24),
               const _SectionTitle(
                 icon: Icons.schedule,

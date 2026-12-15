@@ -81,6 +81,7 @@ class ReportSpotService {
   Future<ParkingReport> createReport({
     required LatLng position,
     required double? accuracyMeters,
+    bool locationConfirmedByUser = false,
     required int departureMinutes,
     required PaymentType paymentType,
     String? note,
@@ -89,7 +90,11 @@ class ReportSpotService {
     if (userId == null) {
       throw const ReportSpotException(ReportSpotProblem.notLoggedIn);
     }
-    if (!ReportSpotRules.isAccurateEnough(accuracyMeters)) {
+    // FR-12: an inaccurate position is accepted only when the driver
+    // confirmed by hand that they are standing next to the spot (for
+    // example in a browser on a computer, which has no GPS).
+    if (!locationConfirmedByUser &&
+        !ReportSpotRules.isAccurateEnough(accuracyMeters)) {
       throw const ReportSpotException(ReportSpotProblem.lowAccuracy);
     }
 
