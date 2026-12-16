@@ -35,7 +35,7 @@ Status: all six features are implemented and covered by automatic tests.
 
 ## Tech stack
 
-- Flutter 3.47 / Dart 3.13, Android (main target), iOS and web (Chrome)
+- Flutter 3.47 / Dart 3.13, Android (main target) and iOS
 - Supabase (authentication and PostgreSQL database), through `supabase_flutter`
 - `flutter_map` + `latlong2` (OpenStreetMap map), `geolocator` (location),
   `http` (destination search through Nominatim), `url_launcher` (navigation apps)
@@ -74,14 +74,21 @@ docs/
 
 - Flutter 3.47 or newer (Dart 3.13), checked with `flutter doctor`
 - Android Studio with an Android emulator (API 34 or newer) or an Android
-  phone, or the Chrome browser
+  phone
 - Windows users: keep the project in a short path **without Hebrew letters
   and outside OneDrive**, for example `C:\dev\ParkEasy-flutter`. Gradle fails
   on paths with Hebrew characters.
-- The Supabase URL and publishable key of the team's project (ask a team
-  member; they are never stored in GitHub)
+- The Supabase URL and publishable key of the team's project (the test
+  values are in the course submission document; they are never stored in
+  GitHub)
 
 ## How to run
+
+Quick check without building: the course submission (Moodle) includes a
+ready `ParkEasy.apk`. Start an Android emulator, drag the file onto its
+window and open ParkEasy.
+
+To build and run from the source code:
 
 1. Clone and get the packages:
    ```
@@ -104,17 +111,6 @@ docs/
    is located in California, so set a location near the reported spots:
    open the emulator's Extended Controls (the `...` button) > Location,
    choose a point and press "Set Location".
-5. To build an APK that can be dragged onto an emulator or installed on a
-   phone (the file is written to `build/app/outputs/flutter-apk/`):
-   ```
-   flutter build apk --release --dart-define-from-file=.env
-   ```
-6. Optional, to run in the browser instead of an emulator:
-   ```
-   flutter run -d chrome --dart-define-from-file=.env
-   ```
-   A computer has no GPS, so the browser's location is less accurate. The
-   report screen then asks the driver to confirm the location by hand.
 
 Running without `.env` opens a screen that explains what is missing
 instead of crashing. Sign up in the app with an email and a password
@@ -128,6 +124,9 @@ Create `release.env` with `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`
 ```
 flutter build apk --release --dart-define-from-file=release.env
 ```
+
+The APK is written to `build/app/outputs/flutter-apk/app-release.apk`. It can
+be dragged onto an emulator or installed on a phone.
 
 ## Quality checks
 
