@@ -18,12 +18,15 @@ design and the data model, and it reuses the prototype's Supabase backend.
 
 | # | Feature | Requirements (PRD v1.0) | Owner | PRD |
 |---|---------|-------------------------|-------|-----|
+| 4 | Sign up, log in, log out | FR-1, FR-3 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature4_Auth.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature4_Auth.docx) |
 | 1 | Main map, current location and permission handling | FR-4, FR-5, FR-7 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature1_Map_Location.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature1_Map_Location.docx) |
 | 2 | Destination search | FR-6 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature2_Destination_Search.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature2_Destination_Search.docx) |
 | 3 | Nearby list, report details and navigation | FR-8, FR-13, FR-14 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature3_List_Details_Navigation.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature3_List_Details_Navigation.docx) |
-| 4 | Sign up, log in, log out | FR-1, FR-3 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature4_Auth.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature4_Auth.docx) |
 | 5 | Report a free spot (expiry and accuracy rules) | FR-10 – FR-12 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature5_Report_Spot.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature5_Report_Spot.docx) |
 | 6 | "Taken" and cancel my report | FR-15, FR-26 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature6_Report_Actions.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature6_Report_Actions.docx) |
+
+The table follows the order in which a user meets the features; the
+numbers match the PRD file names.
 
 Feature PRDs: [docs/prd](docs/prd), one document per feature, each
 naming the student responsible for it.
