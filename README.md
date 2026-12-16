@@ -92,13 +92,24 @@ docs/
 2. Create the configuration file. Copy `.env.example` to `.env` and fill in
    `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. `.env` is ignored by Git
    and must never be committed.
-3. Start an emulator and run:
+3. Start an Android emulator (Android Studio > Device Manager, or in
+   VS Code click the device name in the bottom status bar and pick the
+   emulator) and run:
    ```
    flutter run --dart-define-from-file=.env
    ```
    In VS Code you can press F5 instead: `.vscode/launch.json` already passes
    the flag.
-4. To run in the browser instead of an emulator:
+4. Allow the location permission when the app asks for it. A new emulator
+   is located in California, so set a location near the reported spots:
+   open the emulator's Extended Controls (the `...` button) > Location,
+   choose a point and press "Set Location".
+5. To build an APK that can be dragged onto an emulator or installed on a
+   phone (the file is written to `build/app/outputs/flutter-apk/`):
+   ```
+   flutter build apk --release --dart-define-from-file=.env
+   ```
+6. Optional, to run in the browser instead of an emulator:
    ```
    flutter run -d chrome --dart-define-from-file=.env
    ```
