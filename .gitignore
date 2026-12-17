@@ -52,6 +52,9 @@ app.*.map.json
 *.env
 !.env.example
 
+serviceAccountKey.json
+key.properties
+
 # Build output that must never be uploaded
 *.apk
 *.aab
