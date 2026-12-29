@@ -30,6 +30,8 @@ import '../search/geocoding_service.dart';
 import '../search/place_result.dart';
 import '../search/search_settings.dart';
 import '../search/widgets/destination_bar.dart';
+import '../sign_check/sign_check_button.dart';
+import '../sign_check/sign_check_screen.dart';
 
 /// Where the screen is in finding the driver's location.
 enum LocationPhase { locating, located, unavailable }
@@ -294,6 +296,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// FR-27: opens S-10. A check never changes the reports (FR-34), so the
+  /// map does not reload afterwards.
+  void _openSignCheck() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SignCheckScreen(
+          onOpenAppSettings: widget.locationService.openAppSettings,
+        ),
+      ),
+    );
+  }
+
   void _navigateTo(ParkingReport report) {
     showNavigationChooser(
       context,
@@ -483,7 +497,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: Align(
                       alignment: Alignment.topCenter,
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 144),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -514,9 +528,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     bottom: 16,
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: ReportSpotButton(
-                        enabled: _phase == LocationPhase.located,
-                        onPressed: _openReportSpot,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SignCheckButton(onPressed: _openSignCheck),
+                          const SizedBox(height: 8),
+                          ReportSpotButton(
+                            enabled: _phase == LocationPhase.located,
+                            onPressed: _openReportSpot,
+                          ),
+                        ],
                       ),
                     ),
                   ),

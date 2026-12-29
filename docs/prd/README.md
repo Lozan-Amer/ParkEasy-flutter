@@ -1,4 +1,4 @@
-# Feature PRDs – Sprint 01
+# Feature PRDs
 
 One PRD per feature, in Hebrew, following the course's 15-part PRD
 structure. Each document names the student responsible for
@@ -13,3 +13,9 @@ product PRD (ParkEasy PRD v1.0).
 | Nearby list, details and navigation (FR-8, FR-13, FR-14) | Ghazal Abu Shibly | [PDF](ParkEasy_PRD_Feature3_List_Details_Navigation.pdf) · [Word](ParkEasy_PRD_Feature3_List_Details_Navigation.docx) |
 | Report a free spot (FR-10 – FR-12) | Lozan Amer | [PDF](ParkEasy_PRD_Feature5_Report_Spot.pdf) · [Word](ParkEasy_PRD_Feature5_Report_Spot.docx) |
 | "Taken" and cancel my report (FR-15, FR-26) | Lozan Amer | [PDF](ParkEasy_PRD_Feature6_Report_Actions.pdf) · [Word](ParkEasy_PRD_Feature6_Report_Actions.docx) |
+
+Sprint 02:
+
+| Feature | Owner | File |
+|---------|-------|------|
+| "May I park here?": AI check of a parking sign (FR-27 – FR-34) | Lozan Amer | [PDF](ParkEasy_PRD_Feature7_Sign_Check.pdf) · [Word](ParkEasy_PRD_Feature7_Sign_Check.docx) |
