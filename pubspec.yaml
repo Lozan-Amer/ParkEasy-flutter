@@ -44,6 +44,9 @@ dependencies:
   http: ^1.7.0
   # Opens Waze / Google Maps for navigation (feature 3, FR-14).
   url_launcher: ^6.3.3
+  # Camera and gallery, and preparing a photo for upload (feature 7).
+  image_picker: ^1.2.4
+  image: ^4.15.1
 
 dev_dependencies:
   flutter_test:
