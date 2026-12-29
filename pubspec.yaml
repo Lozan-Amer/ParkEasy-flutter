@@ -47,6 +47,8 @@ dependencies:
   # Camera and gallery, and preparing a photo for upload (feature 7).
   image_picker: ^1.2.4
   image: ^4.15.1
+  # A copy of "my car" on the phone, for use without internet (feature 8).
+  shared_preferences: ^2.5.5
 
 dev_dependencies:
   flutter_test:

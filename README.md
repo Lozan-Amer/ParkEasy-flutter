@@ -36,6 +36,7 @@ not cover.
 | # | Feature | Requirements (PRD v1.0) | Owner | PRD |
 |---|---------|-------------------------|-------|-----|
 | 7 | "May I park here?": AI check of a parking sign | FR-27 – FR-34 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature7_Sign_Check.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature7_Sign_Check.docx) |
+| 8 | My car: save where I parked and navigate back | FR-21, FR-22 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature8_My_Car.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature8_My_Car.docx) |
 
 Feature PRDs: [docs/prd](docs/prd), one document per feature, each
 naming the student responsible for it.
@@ -48,7 +49,8 @@ Status: all the features above are implemented and covered by automatic tests.
 - Supabase (authentication and PostgreSQL database), through `supabase_flutter`
 - `flutter_map` + `latlong2` (OpenStreetMap map), `geolocator` (location),
   `http` (destination search through Nominatim), `url_launcher` (navigation apps),
-  `image_picker` + `image` (photos)
+  `image_picker` + `image` (photos),
+  `shared_preferences` (offline copy of "my car")
 - A Supabase Edge Function (TypeScript) with a vision model, for the sign check
 - `flutter_localizations` for Hebrew and right-to-left layout
 
@@ -77,7 +79,8 @@ lib/
     report_spot/         reporting a free spot, S-4 (feature 5)
     report_actions/      "taken" and cancel my report (feature 6)
     sign_check/          sign check screens S-10 and S-11 (feature 7)
-test/                    unit and widget tests (217)
+    my_car/              my car, S-8, with an offline copy (feature 8)
+test/                    unit and widget tests (241)
 integration_test/       on-device tests for a wrong phone clock
 supabase/
   functions/check-sign/  server side of the sign check (feature 7)
@@ -150,7 +153,7 @@ flutter analyze
 flutter test
 ```
 
-`flutter test` runs the unit and widget tests (217). Two extra tests run on
+`flutter test` runs the unit and widget tests (241). Two extra tests run on
 the emulator, with isolated test data (nothing is written to Supabase):
 
 ```
