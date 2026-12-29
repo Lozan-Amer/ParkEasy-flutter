@@ -28,17 +28,28 @@ design and the data model, and it reuses the prototype's Supabase backend.
 The table follows the order in which a user meets the features; the
 numbers match the PRD file names.
 
+## Sprint 02 features
+
+New features, taken from requirements of the product PRD that Sprint 01 did
+not cover.
+
+| # | Feature | Requirements (PRD v1.0) | Owner | PRD |
+|---|---------|-------------------------|-------|-----|
+| 7 | "May I park here?": AI check of a parking sign | FR-27 – FR-34 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature7_Sign_Check.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature7_Sign_Check.docx) |
+
 Feature PRDs: [docs/prd](docs/prd), one document per feature, each
 naming the student responsible for it.
 
-Status: all six features are implemented and covered by automatic tests.
+Status: all the features above are implemented and covered by automatic tests.
 
 ## Tech stack
 
 - Flutter 3.47 / Dart 3.13, Android (main target) and iOS
 - Supabase (authentication and PostgreSQL database), through `supabase_flutter`
 - `flutter_map` + `latlong2` (OpenStreetMap map), `geolocator` (location),
-  `http` (destination search through Nominatim), `url_launcher` (navigation apps)
+  `http` (destination search through Nominatim), `url_launcher` (navigation apps),
+  `image_picker` + `image` (photos)
+- A Supabase Edge Function (TypeScript) with a vision model, for the sign check
 - `flutter_localizations` for Hebrew and right-to-left layout
 
 ## Project structure
@@ -50,6 +61,7 @@ lib/
   core/
     config/              AppConfig: settings read from .env
     theme/               colors and theme taken from the prototype
+    media/               taking, resizing and cleaning photos
     time/                ServerClock: the server's time for expiry (NFR-11)
     widgets/             shared widgets (missing-settings screen)
   models/                ParkingReport and PaymentType
@@ -64,8 +76,11 @@ lib/
     navigation/          choosing Waze or Google Maps, S-6 (feature 3)
     report_spot/         reporting a free spot, S-4 (feature 5)
     report_actions/      "taken" and cancel my report (feature 6)
-test/                    unit and widget tests (189)
+    sign_check/          sign check screens S-10 and S-11 (feature 7)
+test/                    unit and widget tests (217)
 integration_test/       on-device tests for a wrong phone clock
+supabase/
+  functions/check-sign/  server side of the sign check (feature 7)
 docs/
   prd/                   feature PRDs (Word + PDF) and their screenshots
 ```
@@ -135,7 +150,7 @@ flutter analyze
 flutter test
 ```
 
-`flutter test` runs the unit and widget tests (189). Two extra tests run on
+`flutter test` runs the unit and widget tests (217). Two extra tests run on
 the emulator, with isolated test data (nothing is written to Supabase):
 
 ```
@@ -143,10 +158,24 @@ flutter test integration_test/clock_skew_test.dart -d emulator-5554 --dart-defin
 flutter test integration_test/clock_change_during_use_test.dart -d emulator-5554 --dart-define-from-file=release.env
 ```
 
-They check expiry and search while the emulator's clock is wrong; the
+The server function has its own tests, with a fake model (Node 22 or newer):
+
+```
+node --experimental-strip-types --test supabase/functions/check-sign/tests/*.test.ts
+```
+
+The two emulator tests check expiry and search while the emulator's clock is wrong; the
 second one expects the clock to be moved back during its announced pause.
 Note: `flutter test` on a device uninstalls the app at the end, so the
 signed-in session on the emulator is lost and must be restored.
+
+### Sign check (feature 7)
+
+The phone sends the photo to the Edge Function `check-sign`. The vision model
+only extracts what is written on the sign; the decision (allowed, prohibited
+or not enough information) is made by fixed rules in `rules.ts`. The photo and
+the answer are not stored. The key of the AI service exists only in the
+server's secrets.
 
 ### Time
 
