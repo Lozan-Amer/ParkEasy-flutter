@@ -20,6 +20,8 @@ import '../map/widgets/location_status_card.dart';
 import '../map/widgets/map_message_card.dart';
 import '../map/widgets/parking_map_view.dart';
 import '../map/widgets/same_point_chooser.dart';
+import '../my_car/my_car_button.dart';
+import '../my_car/my_car_screen.dart';
 import '../navigation/navigation_chooser.dart';
 import '../navigation/navigation_service.dart';
 import '../report_spot/report_spot_button.dart';
@@ -294,6 +296,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted && saved && reference != null) {
       _loadReports(reference);
     }
+  }
+
+  /// FR-21, FR-22: opens S-8. The saved car is private and is not a report,
+  /// so the map stays as it is.
+  void _openMyCar() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MyCarScreen(
+          locationService: widget.locationService,
+          navigationService: widget.navigationService,
+          fallbackPosition: _userPosition,
+          showMapTiles: widget.showMapTiles,
+        ),
+      ),
+    );
   }
 
   /// FR-27: opens S-10. A check never changes the reports (FR-34), so the
@@ -623,6 +640,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       actions: [
+        MyCarButton(onPressed: _openMyCar), // FR-21
         // FR-3: logout. AuthGate then shows the login screen.
         LogoutButton(),
       ],
