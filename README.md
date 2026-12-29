@@ -37,6 +37,7 @@ not cover.
 |---|---------|-------------------------|-------|-----|
 | 7 | "May I park here?": AI check of a parking sign | FR-27 – FR-34 | Lozan | [PDF](docs/prd/ParkEasy_PRD_Feature7_Sign_Check.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature7_Sign_Check.docx) |
 | 8 | My car: save where I parked and navigate back | FR-21, FR-22 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature8_My_Car.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature8_My_Car.docx) |
+| 9 | Community score, leaderboard and display name | FR-18, FR-19, FR-25 | Ghazal | [PDF](docs/prd/ParkEasy_PRD_Feature9_Leaderboard.pdf) · [Word](docs/prd/ParkEasy_PRD_Feature9_Leaderboard.docx) |
 
 Feature PRDs: [docs/prd](docs/prd), one document per feature, each
 naming the student responsible for it.
@@ -80,10 +81,12 @@ lib/
     report_actions/      "taken" and cancel my report (feature 6)
     sign_check/          sign check screens S-10 and S-11 (feature 7)
     my_car/              my car, S-8, with an offline copy (feature 8)
-test/                    unit and widget tests (241)
+    leaderboard/         score, leaderboard and display name, S-9 (feature 9)
+test/                    unit and widget tests (257)
 integration_test/       on-device tests for a wrong phone clock
 supabase/
   functions/check-sign/  server side of the sign check (feature 7)
+  sql/                   rules of the community score (feature 9)
 docs/
   prd/                   feature PRDs (Word + PDF) and their screenshots
 ```
@@ -153,7 +156,7 @@ flutter analyze
 flutter test
 ```
 
-`flutter test` runs the unit and widget tests (241). Two extra tests run on
+`flutter test` runs the unit and widget tests (257). Two extra tests run on
 the emulator, with isolated test data (nothing is written to Supabase):
 
 ```
@@ -179,6 +182,12 @@ only extracts what is written on the sign; the decision (allowed, prohibited
 or not enough information) is made by fixed rules in `rules.ts`. The photo and
 the answer are not stored. The key of the AI service exists only in the
 server's secrets.
+
+### Community score (feature 9)
+
+Only the database changes the score (NFR-15): +10 for a report, -10 when its
+reporter cancels it. The rules are in `supabase/sql/community_score.sql`,
+which has to be run once in the project's database.
 
 ### Time
 

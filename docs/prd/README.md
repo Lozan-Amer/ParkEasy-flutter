@@ -20,3 +20,4 @@ Sprint 02:
 |---------|-------|------|
 | "May I park here?": AI check of a parking sign (FR-27 – FR-34) | Lozan Amer | [PDF](ParkEasy_PRD_Feature7_Sign_Check.pdf) · [Word](ParkEasy_PRD_Feature7_Sign_Check.docx) |
 | My car: save where I parked and navigate back (FR-21, FR-22) | Ghazal Abu Shibly | [PDF](ParkEasy_PRD_Feature8_My_Car.pdf) · [Word](ParkEasy_PRD_Feature8_My_Car.docx) |
+| Community score, leaderboard and display name (FR-18, FR-19, FR-25) | Ghazal Abu Shibly | [PDF](ParkEasy_PRD_Feature9_Leaderboard.pdf) · [Word](ParkEasy_PRD_Feature9_Leaderboard.docx) |

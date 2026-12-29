@@ -13,6 +13,8 @@ import '../auth/logout_button.dart';
 import '../details/report_details_service.dart';
 import '../details/report_details_sheet.dart';
 import '../list/nearby_list_panel.dart';
+import '../leaderboard/leaderboard_button.dart';
+import '../leaderboard/leaderboard_screen.dart';
 import '../map/location_service.dart';
 import '../map/map_settings.dart';
 import '../map/widgets/available_count_chip.dart';
@@ -296,6 +298,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted && saved && reference != null) {
       _loadReports(reference);
     }
+  }
+
+  /// FR-19: opens S-9.
+  void _openLeaderboard() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => LeaderboardScreen()),
+    );
   }
 
   /// FR-21, FR-22: opens S-8. The saved car is private and is not a report,
@@ -640,6 +649,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       actions: [
+        LeaderboardButton(onPressed: _openLeaderboard), // FR-19
         MyCarButton(onPressed: _openMyCar), // FR-21
         // FR-3: logout. AuthGate then shows the login screen.
         LogoutButton(),
