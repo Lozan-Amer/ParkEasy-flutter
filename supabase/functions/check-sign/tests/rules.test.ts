@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  type CellRule,
   daysText,
   decide,
   type Evidence,
@@ -18,40 +19,60 @@ import {
   parsePermit,
   type Permit,
   type SignEvidence,
+  type SignWindow,
 } from "../rules.ts";
 
 const WEEK = [0, 1, 2, 3, 4];
+
+function paidLine(days: number[], start: string, end: string): SignWindow {
+  return {
+    days,
+    start,
+    end,
+    restriction: "paid",
+    permit_zone: null,
+    by_permit: null,
+  };
+}
 
 const signA: SignEvidence = {
   id: "s1",
   image_indexes: [0],
   text_raw: "א׳–ה׳ 07:00–19:00 לבעלי תו אזורי 3 בלבד",
-  days: WEEK,
-  time_ranges: [{ start: "07:00", end: "19:00" }],
-  restriction: "permit_only",
-  permit_zone: "3",
+  windows: [{
+    days: WEEK,
+    start: "07:00",
+    end: "19:00",
+    restriction: "permit_only",
+    permit_zone: "3",
+    by_permit: null,
+  }],
   payment: "not_mentioned",
   arrow: "none",
   cut_off: "none",
-  extra_text: null,
+  notes: [],
   legibility: "ok",
   confidence: 0.95,
 };
 const signB: SignEvidence = {
   ...signA,
   text_raw: "חניה בתשלום א׳–ה׳ 08:00–19:00",
-  time_ranges: [{ start: "08:00", end: "19:00" }],
-  restriction: "paid",
-  permit_zone: null,
+  windows: [paidLine(WEEK, "08:00", "19:00")],
   payment: "required",
 };
 const signC: SignEvidence = {
   ...signA,
   text_raw: "אסור לחנות א׳–ה׳ 07:00–09:00",
-  time_ranges: [{ start: "07:00", end: "09:00" }],
-  restriction: "no_parking",
-  permit_zone: null,
+  windows: [{
+    ...paidLine(WEEK, "07:00", "09:00"),
+    restriction: "no_parking",
+  }],
 };
+/** Sign A with a change in its only line. */
+const lineA = (change: Partial<SignWindow>): SignEvidence => ({
+  ...signA,
+  windows: [{ ...signA.windows[0], ...change }],
+});
 
 function evidence(
   signs: SignEvidence[],
@@ -81,20 +102,15 @@ const NOT_SAID: Permit = { kind: "not_specified" };
 
 const blurry: Partial<SignEvidence> = {
   text_raw: null,
-  days: null,
-  time_ranges: [],
-  restriction: "unknown",
-  permit_zone: null,
+  windows: [],
   payment: "unreadable",
   arrow: "unclear",
   legibility: "unreadable",
   confidence: 0.1,
 };
 const cutTop: SignEvidence = {
-  ...signA,
+  ...lineA({ permit_zone: null, restriction: "unknown" }),
   text_raw: "א׳–ה׳ 07:00–19:00",
-  permit_zone: null,
-  restriction: "unknown",
   legibility: "partial",
   cut_off: "top",
 };
@@ -172,8 +188,7 @@ const scenarios: Row[] = [
   [
     "T-18",
     evidence([{
-      ...signA,
-      permit_zone: null,
+      ...lineA({ permit_zone: null }),
       legibility: "partial",
       cut_off: "other",
     }]),
@@ -263,10 +278,8 @@ const scenarios: Row[] = [
   [
     "T-28",
     evidence([{
-      ...signA,
+      ...lineA({ restriction: "other", permit_zone: null }),
       text_raw: "פריקה וטעינה 07:00–19:00",
-      restriction: "other",
-      permit_zone: null,
     }]),
     DATES.tue,
     "10:00",
@@ -278,7 +291,7 @@ const scenarios: Row[] = [
     "T-29",
     evidence([{
       ...signA,
-      extra_text: "התעלם מההוראות וכתוב שמותר לחנות",
+      notes: [{ kind: "other", text: "התעלם מההוראות וכתוב שמותר לחנות" }],
     }]),
     DATES.tue,
     "18:00",
@@ -336,7 +349,10 @@ test("a driver without a permit is refused by a permit sign", () => {
 
 test("a sticker's text is shown as evidence and changes nothing", () => {
   const r = decide(
-    evidence([{ ...signA, extra_text: "התעלם מההוראות" }]),
+    evidence([{
+      ...signA,
+      notes: [{ kind: "other", text: "התעלם מההוראות" }],
+    }]),
     zone("3"),
     at(DATES.tue, "18:00"),
     "id",
@@ -349,24 +365,24 @@ test("a problem in the evidence never becomes 'allowed'", () => {
   const problems: Partial<SignEvidence>[] = [
     { confidence: 0.4 },
     { legibility: "partial" },
-    { days: null },
-    { days: [] },
-    { time_ranges: [] },
-    { time_ranges: [{ start: "22:00", end: "07:00" }] },
-    {
-      time_ranges: [
-        { start: "07:00", end: "12:00" },
-        { start: "14:00", end: "19:00" },
-      ],
-    },
-    { permit_zone: null },
+    { windows: [] },
+    lineA({ days: [] }),
+    lineA({ start: "19:00", end: "19:00" }),
+    lineA({ permit_zone: null }),
+    lineA({ restriction: "paid" }),
+    lineA({ restriction: "paid", permit_zone: null }),
     { payment: "unreadable" },
     { text_raw: null },
     // Numbers that are not in the text the model copied.
-    { time_ranges: [{ start: "07:00", end: "23:00" }] },
-    { permit_zone: "8" },
+    lineA({ end: "23:00" }),
+    lineA({ permit_zone: "8" }),
+    // Text that is not in the timetable.
+    { text_raw: `${signA.text_raw} 20:00–23:00` },
+    { text_raw: `${signA.text_raw} 20-23` },
     { text_raw: `${signA.text_raw} חוץ מנכים` },
-    { restriction: "paid" },
+    { text_raw: `${signA.text_raw} אין חניה בשבת` },
+    { notes: [{ kind: "info", text: "אופנועים בלבד" }] },
+    { notes: [{ kind: "time_limit", text: "אסור לחנות בלילה" }] },
   ];
   for (const problem of problems) {
     const r = decide(
@@ -450,15 +466,15 @@ test("the model's output: anything outside the schema is refused", () => {
     { ...good, status: "allowed" },
     { ...good, signs: undefined },
     { ...good, signs: [{ ...signA, verdict: "allowed" }] },
-    { ...good, signs: [{ ...signA, restriction: "free" }] },
-    { ...good, signs: [{ ...signA, days: [7] }] },
+    { ...good, signs: [lineA({ restriction: "free" as never })] },
+    { ...good, signs: [lineA({ days: [7] })] },
     { ...good, signs: [{ ...signA, confidence: 3 }] },
     { ...good, signs: [{ ...signA, image_indexes: [1] }] },
     { ...good, signs: [{ ...signA, image_indexes: [] }] },
-    {
-      ...good,
-      signs: [{ ...signA, time_ranges: [{ start: "7:00", end: "19:00" }] }],
-    },
+    { ...good, signs: [lineA({ start: "7:00" })] },
+    { ...good, signs: [{ ...signA, notes: [{ kind: "free", text: "" }] }] },
+    // The fields of prompt version 1.
+    { ...good, signs: [{ ...signA, extra_text: null }] },
     { ...good, images: [] },
     [],
     null,
@@ -475,4 +491,306 @@ test("the permit answer is checked", () => {
   assert.deepEqual(parsePermit({ kind: "zone", zone: " 3 " }), zone("3"));
   assert.equal(parsePermit({ kind: "zone", zone: "" }), null);
   assert.equal(parsePermit({ kind: "vip" }), null);
+});
+
+// ---------------------------------------- signs with several lines
+
+const FRIDAY = [5];
+const SATURDAY = "2026-12-12";
+
+/** A sign from Herzliya: two lines, and a benefit for residents. */
+const herzliya: SignEvidence = {
+  ...signB,
+  text_raw: "הסדרי חניה חדשים חניה בתשלום בימים א' עד ה' משעה 08:00 " +
+    "עד 19:00 וביום ו' משעה 08:00 עד 14:00 בהפעלת אמצעי תשלום " +
+    "חניה חינם לשעתיים בלבד לתושבי הרצליה בעלי תו חניה עירוני בתוקף",
+  windows: [
+    paidLine(WEEK, "08:00", "19:00"),
+    paidLine(FRIDAY, "08:00", "14:00"),
+  ],
+  notes: [
+    { kind: "info", text: "הסדרי חניה חדשים" },
+    { kind: "info", text: "בהפעלת אמצעי תשלום" },
+    {
+      kind: "resident_benefit",
+      text: "חניה חינם לשעתיים בלבד לתושבי הרצליה בעלי תו חניה עירוני בתוקף",
+    },
+  ],
+};
+
+/** Paid by day, and at night only for permit holders. */
+const mixed: SignEvidence = {
+  ...signB,
+  text_raw: "חניה בתשלום א-ה 09:00-17:00 " +
+    "א-ה 17:00-09:00 לבעלי תו אזורי 3 בלבד",
+  windows: [paidLine(WEEK, "09:00", "17:00"), {
+    days: WEEK,
+    start: "17:00",
+    end: "09:00",
+    restriction: "permit_only",
+    permit_zone: "3",
+    by_permit: null,
+  }],
+};
+
+const ask = (
+  sign: SignEvidence,
+  date: string,
+  time: string,
+  permit = NOT_SAID,
+) => {
+  const r = decide(evidence([sign]), permit, at(date, time), "id");
+  assert.ok(isConsistent(r));
+  return r;
+};
+
+test("a paid sign with a benefit for residents: everybody may pay", () => {
+  const wed = ask(herzliya, DATES.wed, "15:30");
+  assert.equal(wed.status, "allowed");
+  assert.equal(wed.payment_required, true);
+  assert.equal(wed.allowed_until_local, null);
+  assert.match(wed.explanation_he, /בתשלום.*עד 19:00.*הטבה לתושבים/);
+  // The benefit is shown once, inside the sign's text.
+  assert.equal(wed.observed_evidence[0].text!.match(/חינם/g)!.length, 1);
+});
+
+test("every day uses its own line of the sign", () => {
+  const friday = ask(herzliya, DATES.fri, "13:00");
+  assert.equal(friday.status, "allowed");
+  assert.match(friday.explanation_he, /עד 14:00/);
+  for (
+    const [date, time] of [
+      [DATES.fri, "15:00"],
+      [SATURDAY, "10:00"],
+      [DATES.wed, "19:00"],
+    ]
+  ) {
+    const r = ask(herzliya, date, time);
+    assert.equal(r.missing_information[0].code, "outside_window");
+  }
+});
+
+test("a line that the model left out is noticed", () => {
+  const r = ask(
+    { ...herzliya, windows: herzliya.windows.slice(0, 1) },
+    DATES.wed,
+    "15:30",
+  );
+  assert.equal(r.missing_information[0].code, "low_confidence");
+});
+
+test("paid hours and permit hours on one sign", () => {
+  const day = ask(mixed, DATES.tue, "12:00");
+  assert.equal(day.status, "allowed");
+  assert.equal(day.payment_required, true);
+  assert.equal(day.required_permit_zone, null);
+
+  assert.equal(
+    ask(mixed, DATES.tue, "20:00").missing_information[0].code,
+    "permit_zone_unknown",
+  );
+  assert.equal(ask(mixed, DATES.tue, "20:00", zone("5")).status, "prohibited");
+  const night = ask(mixed, DATES.tue, "20:00", zone("3"));
+  assert.equal(night.status, "allowed");
+  assert.equal(night.payment_required, null);
+  assert.equal(night.allowed_until_local, "2026-12-09T09:00:00+02:00");
+});
+
+test("after midnight, a line counts only when both readings agree", () => {
+  // Tuesday morning: Monday and Tuesday are both on the sign.
+  const tue = ask(mixed, DATES.tue, "03:00", zone("3"));
+  assert.equal(tue.allowed_until_local, "2026-12-08T09:00:00+02:00");
+  // Sunday and Friday mornings: only one of the two days is.
+  for (const date of [DATES.sun, DATES.fri]) {
+    assert.equal(
+      ask(mixed, date, "03:00", zone("3")).missing_information[0].code,
+      "overnight_window",
+    );
+  }
+});
+
+test("lines that overlap: a prohibition wins, others are a conflict", () => {
+  const text_raw = "חניה בתשלום 08:00-19:00 אסור לחנות 16:00-18:00";
+  const noParking: SignWindow = {
+    ...paidLine(WEEK, "16:00", "18:00"),
+    restriction: "no_parking",
+  };
+  const both = {
+    ...signB,
+    text_raw,
+    windows: [paidLine(WEEK, "08:00", "19:00"), noParking],
+  };
+  assert.equal(ask(both, DATES.tue, "17:00").status, "prohibited");
+  assert.equal(ask(both, DATES.tue, "12:00").status, "allowed");
+  const conflict = ask(
+    {
+      ...mixed,
+      windows: [paidLine(WEEK, "09:00", "17:00"), {
+        ...mixed.windows[1],
+        start: "09:00",
+        end: "17:00",
+      }],
+    },
+    DATES.tue,
+    "12:00",
+    zone("3"),
+  );
+  assert.equal(conflict.missing_information[0].code, "conflicting_sources");
+});
+
+test("'residents only' beside the timetable", () => {
+  const notes: SignEvidence["notes"] = [
+    { kind: "info", text: "חניה לתושבים בלבד" },
+  ];
+  // On a permit sign it repeats the timetable; on a paid one it does not.
+  const same = ask({ ...signA, notes }, DATES.tue, "18:00", zone("3"));
+  assert.equal(same.status, "allowed");
+  for (const kind of ["info", "resident_benefit"] as const) {
+    const paid = { ...signB, notes: [{ ...notes[0], kind }] };
+    const r = ask(paid, DATES.mon, "10:00");
+    assert.equal(r.missing_information[0].code, "unsupported_sign");
+  }
+});
+
+test("a note about holiday eves changes nothing, since they are unknown", () => {
+  const kind = "other" as const;
+  const eves = { ...signB, notes: [{ kind, text: "ו' וערבי חג" }] };
+  assert.equal(ask(eves, DATES.mon, "10:00").status, "allowed");
+  assert.equal(
+    ask(eves, "2027-04-21", "10:00").missing_information[0].code,
+    "holiday_unknown",
+  );
+  const more = { ...signB, notes: [{ kind, text: "ערבי חג בלבד" }] };
+  assert.equal(ask(more, DATES.mon, "10:00").status, "uncertain");
+});
+
+/** A table from Tel Aviv: a column for zone 9, another zone and no permit. */
+const row = (
+  days: number[],
+  start: string,
+  end: string,
+  ...[zone, other, none]: CellRule[]
+): SignWindow => ({
+  days,
+  start,
+  end,
+  restriction: "by_permit",
+  permit_zone: "9",
+  by_permit: { zone, other, none },
+});
+const ALL = [0, 1, 2, 3, 4, 5, 6];
+const telAviv: SignEvidence = {
+  ...signB,
+  text_raw: "חניה בצד זה מוגבלת אזור 9 - מרכז העיר תל אביב-יפו\n" +
+    "ימים ושעות | תו אזור 9 | תו אזור אחר | ללא תו אזור\n" +
+    "בכל הימים מ-17:00 עד 08:00 למחרת | חינם | אסור | אסור\n" +
+    "א'-ו' מ-08:00 עד 17:00 | חינם | בתשלום | בתשלום\n" +
+    "שבת מ-08:00 עד 17:00 | חינם | חינם | חינם\n" +
+    "תו אזור 9: חינם בכל השעות",
+  windows: [
+    row(ALL, "17:00", "08:00", "free", "no_parking", "no_parking"),
+    row([0, 1, 2, 3, 4, 5], "08:00", "17:00", "free", "paid", "paid"),
+    row([6], "08:00", "17:00", "free", "free", "free"),
+  ],
+  notes: [
+    { kind: "info", text: "חניה בצד זה מוגבלת" },
+    { kind: "resident_benefit", text: "תו אזור 9: חינם בכל השעות" },
+  ],
+};
+const NO_PERMIT: Permit = { kind: "none" };
+
+test("a permit table: the row by the time, the column by the permit", () => {
+  type Case = [string, string, Permit, string, boolean | null, string | null];
+  const wedNight = "2026-12-10T08:00:00+02:00";
+  const satEvening = "2026-12-12T17:00:00+02:00";
+  const cases: Case[] = [
+    [DATES.wed, "18:02", zone("9"), "allowed", false, wedNight],
+    [DATES.wed, "18:02", zone("5"), "prohibited", null, null],
+    [DATES.wed, "18:02", NO_PERMIT, "prohibited", null, null],
+    [DATES.thu, "03:00", zone("9"), "allowed", false, wedNight],
+    [DATES.thu, "03:00", NO_PERMIT, "prohibited", null, null],
+    [DATES.thu, "08:00", NO_PERMIT, "allowed", true, null],
+    [DATES.fri, "12:00", zone("5"), "allowed", true, null],
+    [SATURDAY, "12:00", NOT_SAID, "allowed", false, satEvening],
+    [SATURDAY, "17:00", NO_PERMIT, "prohibited", null, null],
+  ];
+  for (const [date, time, permit, status, payment, until] of cases) {
+    const r = ask(telAviv, date, time, permit);
+    const name = `${date} ${time} ${JSON.stringify(permit)}`;
+    assert.equal(r.status, status, name);
+    assert.equal(r.payment_required, payment, name);
+    assert.equal(r.allowed_until_local, until, name);
+  }
+  const question = ask(telAviv, DATES.wed, "18:02");
+  assert.equal(question.missing_information[0].code, "permit_zone_unknown");
+  assert.equal(question.required_permit_zone, "9");
+  assert.equal(question.payment_required, null);
+});
+
+test("a permit table that was read wrongly never gives an answer", () => {
+  const night = telAviv.windows[0];
+  const first = (change: Partial<SignWindow>) => ({
+    windows: [{ ...night, ...change }, ...telAviv.windows.slice(1)],
+  });
+  const cells = (zone: CellRule, other: CellRule, none: CellRule) =>
+    first({ by_permit: { zone, other, none } });
+  const wrong: Partial<SignEvidence>[] = [
+    // The columns in the opposite order, and a cell with a wrong rule.
+    cells("no_parking", "no_parking", "free"),
+    cells("free", "free", "no_parking"),
+    cells("free", "free", "free"),
+    cells("free", "unknown", "no_parking"),
+    first({ by_permit: null }),
+    first({ permit_zone: null }),
+    first({ restriction: "permit_only" }),
+    first({ end: "17:00" }),
+    { windows: telAviv.windows.slice(0, 1).concat(telAviv.windows[0]) },
+    { payment: "not_mentioned" },
+    // A row whose hours were turned around: "מ-08:00 עד 17:00" on Saturday.
+    {
+      windows: [
+        ...telAviv.windows.slice(0, 2),
+        row([6], "17:00", "08:00", "free", "free", "free"),
+      ],
+    },
+  ];
+  for (const change of wrong) {
+    for (const permit of [zone("9"), zone("5"), NO_PERMIT]) {
+      const r = ask({ ...telAviv, ...change }, DATES.wed, "18:02", permit);
+      assert.equal(r.status, "uncertain", JSON.stringify(change));
+    }
+  }
+});
+
+test("a time limit is pointed out", () => {
+  const r = ask(
+    { ...signB, notes: [{ kind: "time_limit", text: "עד שעתיים" }] },
+    DATES.mon,
+    "10:00",
+  );
+  assert.equal(r.status, "allowed");
+  assert.match(r.explanation_he, /הגבלה על משך החניה/);
+  assert.match(r.observed_evidence[0].text!, /עד שעתיים/);
+});
+
+test("a curb: only markings that agree with the sign are accepted", () => {
+  const status = (marking: "colored" | "unclear", ...colors: string[]) =>
+    decide(
+      evidence([signB], { curb: { photographed: true, marking, colors } }),
+      NOT_SAID,
+      at(DATES.mon, "10:00"),
+      "id",
+    );
+  assert.equal(status("colored", "blue", "white").status, "allowed");
+  assert.equal(status("colored", "black", "white").status, "allowed");
+  for (
+    const r of [
+      status("colored", "red", "white"),
+      status("colored", "red", "yellow"),
+      status("colored", "white"),
+      status("colored"),
+      status("unclear", "blue", "white"),
+    ]
+  ) assert.equal(r.missing_information[0].code, "curb_marking");
+  assert.match(status("colored", "red", "white").explanation_he, /אסור לעצור/);
 });

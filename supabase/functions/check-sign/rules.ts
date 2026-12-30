@@ -15,21 +15,40 @@ export type Restriction =
   | "permit_only"
   | "no_parking"
   | "paid"
+  | "by_permit"
   | "other"
   | "unknown";
+
+/** The rule in one cell of a table, from the best for the driver down. */
+export type CellRule = "free" | "paid" | "no_parking" | "unknown";
+const BEST_FIRST: CellRule[] = ["free", "paid", "no_parking"];
+
+/** One line of the sign's timetable. A sign can have several. */
+export interface SignWindow {
+  days: number[]; // 0 = Sunday ... 6 = Saturday
+  start: string;
+  end: string; // earlier than the start when it ends the next morning
+  restriction: Restriction;
+  permit_zone: string | null;
+  /** A row of a table with columns: this zone, another zone, no permit. */
+  by_permit: { zone: CellRule; other: CellRule; none: CellRule } | null;
+}
+
+/** Text that is not part of the timetable. "other" stops the decision. */
+export interface SignNote {
+  kind: "resident_benefit" | "time_limit" | "info" | "other";
+  text: string;
+}
 
 export interface SignEvidence {
   id: string;
   image_indexes: number[];
   text_raw: string | null;
-  days: number[] | null; // 0 = Sunday ... 6 = Saturday
-  time_ranges: { start: string; end: string }[];
-  restriction: Restriction;
-  permit_zone: string | null;
+  windows: SignWindow[];
   payment: "required" | "not_required" | "not_mentioned" | "unreadable";
   arrow: "none" | "left" | "right" | "both" | "unclear";
   cut_off: "none" | "top" | "other";
-  extra_text: string | null;
+  notes: SignNote[];
   legibility: "ok" | "partial" | "unreadable";
   confidence: number;
 }
@@ -189,14 +208,11 @@ export function parseEvidence(
         "id",
         "image_indexes",
         "text_raw",
-        "days",
-        "time_ranges",
-        "restriction",
-        "permit_zone",
+        "windows",
         "payment",
         "arrow",
         "cut_off",
-        "extra_text",
+        "notes",
         "legibility",
         "confidence",
       ], "sign");
@@ -213,29 +229,48 @@ export function parseEvidence(
         id: text(s.id, "sign.id"),
         image_indexes: indexes,
         text_raw: textOrNull(s.text_raw, "sign.text_raw"),
-        days: s.days === null
-          ? null
-          : [
-            ...new Set(
-              list(s.days, "sign.days", 7).map((d) => int(d, 0, 6, "day")),
-            ),
-          ].sort(),
-        time_ranges: list(s.time_ranges, "sign.time_ranges", 8).map((r) => {
-          const range = record(r, ["start", "end"], "time_range");
-          const start = text(range.start, "start");
-          const end = text(range.end, "end");
+        windows: list(s.windows, "sign.windows", 12).map((item) => {
+          const w = record(
+            { by_permit: null, ...(item as object) },
+            ["days", "start", "end", "restriction", "permit_zone", "by_permit"],
+            "window",
+          );
+          const cells = w.by_permit === null
+            ? null
+            : record(w.by_permit, ["zone", "other", "none"], "by_permit");
+          const cell = (value: unknown) =>
+            oneOf(value, [...BEST_FIRST, "unknown"], "by_permit");
+          const start = text(w.start, "start");
+          const end = text(w.end, "end");
           const valid = /^([01]\d|2[0-3]):[0-5]\d$/;
           if (!valid.test(start) || !(valid.test(end) || end === "24:00")) {
-            throw new SchemaError("time_range: not HH:MM");
+            throw new SchemaError("window: not HH:MM");
           }
-          return { start, end };
+          const days = list(w.days, "days", 7).map((d) => int(d, 0, 6, "day"));
+          return {
+            days: [...new Set(days)].sort(),
+            start,
+            end,
+            restriction: oneOf(
+              w.restriction,
+              [
+                "permit_only",
+                "no_parking",
+                "paid",
+                "by_permit",
+                "other",
+                "unknown",
+              ],
+              "restriction",
+            ),
+            permit_zone: textOrNull(w.permit_zone, "permit_zone"),
+            by_permit: cells && {
+              zone: cell(cells.zone),
+              other: cell(cells.other),
+              none: cell(cells.none),
+            },
+          };
         }),
-        restriction: oneOf(
-          s.restriction,
-          ["permit_only", "no_parking", "paid", "other", "unknown"],
-          "sign.restriction",
-        ),
-        permit_zone: textOrNull(s.permit_zone, "sign.permit_zone"),
         payment: oneOf(
           s.payment,
           ["required", "not_required", "not_mentioned", "unreadable"],
@@ -247,7 +282,17 @@ export function parseEvidence(
           "sign.arrow",
         ),
         cut_off: oneOf(s.cut_off, ["none", "top", "other"], "sign.cut_off"),
-        extra_text: textOrNull(s.extra_text, "sign.extra_text"),
+        notes: list(s.notes, "sign.notes", 12).map((item) => {
+          const note = record(item, ["kind", "text"], "note");
+          return {
+            kind: oneOf(
+              note.kind,
+              ["resident_benefit", "time_limit", "info", "other"],
+              "note.kind",
+            ),
+            text: text(note.text, "note.text"),
+          };
+        }),
         legibility: oneOf(
           s.legibility,
           ["ok", "partial", "unreadable"],
@@ -381,17 +426,70 @@ export function normalizeZone(zone: string): string {
 /** Words that change a sign's meaning and that the rules do not handle. */
 const UNSUPPORTED_WORDS =
   /התעלם|פריקה|טעינה|נכה|נכים|חוץ|פרט ל|למעט|אוטובוס|מונית|מוניות|חירום/;
+const FORBIDDEN_WORDS = /אסור|אין חני|אין לחנות|אין עציר|אין לעצור/;
+const HOLDER_WORDS = /תושב|בעלי תו|תו חני|תו אזור/;
+/** Only names of days. On holidays and their eves the answer is unknown. */
+const DAY_NAMES = /^(?:[\s,.:'׳״"–-]|ב?ימים|ב?יום|ו?ב?ערבי? חג(?:ים)?|ו)*$/;
+const FREE_WORDS = /חינם|פטור|ללא תשלום|הנחה/;
+
+/** False when a note that the model called harmless may be a restriction. */
+function isHarmless(note: SignNote, windows: SignWindow[]): boolean {
+  if (DAY_NAMES.test(note.text)) return true;
+  if (note.kind === "other" || FORBIDDEN_WORDS.test(note.text)) return false;
+  // "Free for residents" is a benefit. "Residents only" is a restriction,
+  // which is harmless only when the whole timetable already says so.
+  if (note.kind === "resident_benefit" || HOLDER_WORDS.test(note.text)) {
+    return FREE_WORDS.test(note.text) ||
+      windows.every((w) => w.permit_zone !== null);
+  }
+  return note.kind === "time_limit" || !note.text.includes("בלבד");
+}
 
 /**
- * True when the numbers the model returned really appear in the text it
- * copied. Catches a time or a zone that the model invented.
+ * Whether the rows of a permit table make sense. The zone's own permit is
+ * never worse than another one, which is never worse than none, so columns
+ * that the model mixed up are noticed. So is an "אסור" that it lost.
+ */
+function isGoodTable(sign: SignEvidence): boolean {
+  const rows = sign.windows.filter((w) => w.restriction === "by_permit");
+  if (rows.length === 0) return true;
+  let forbiddenCells = 0;
+  let forbiddenRows = 0;
+  for (const { by_permit } of rows) {
+    if (by_permit === null) return false;
+    const cells = [by_permit.zone, by_permit.other, by_permit.none];
+    const ranks = cells.map((cell) => BEST_FIRST.indexOf(cell));
+    if (ranks[0] < 0 || ranks[0] > ranks[1] || ranks[1] > ranks[2]) {
+      return false;
+    }
+    if (cells.includes("paid") && sign.payment !== "required") return false;
+    const forbidden = cells.filter((cell) => cell === "no_parking").length;
+    forbiddenCells += forbidden;
+    if (forbidden > 0) forbiddenRows++;
+  }
+  // One "אסור" can be written across several cells of its row.
+  const written = (sign.text_raw?.match(/אסור|אין חני/g) ?? []).length;
+  return written >= forbiddenRows && written <= forbiddenCells;
+}
+
+const toMinutes = (time: string) =>
+  Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+/** "8.00" and "8:00" are 08:00. */
+const clock = (time: string) => time.replace(".", ":").padStart(5, "0");
+
+/**
+ * Compares the timetable with the text that the model copied. Catches a time
+ * or a zone that it invented, and a line of the sign that it left out.
  */
 function matchesRawText(sign: SignEvidence): boolean {
   const raw = sign.text_raw;
   if (raw === null) return false;
   const numbers = (raw.match(/\d+/g) ?? []).map(Number);
-  for (const { start, end } of sign.time_ranges) {
+  const used = new Set<number>();
+  for (const { start, end, permit_zone } of sign.windows) {
     for (const time of [start, end]) {
+      used.add(toMinutes(time) % 1440);
       const hour = Number(time.slice(0, 2));
       const midnight = hour === 0 || hour === 24;
       if (
@@ -399,9 +497,86 @@ function matchesRawText(sign: SignEvidence): boolean {
         !(midnight && (numbers.includes(0) || numbers.includes(24)))
       ) return false;
     }
+    if (
+      permit_zone !== null &&
+      !normalizeZone(raw).includes(normalizeZone(permit_zone))
+    ) return false;
   }
-  return sign.permit_zone === null ||
-    normalizeZone(raw).includes(normalizeZone(sign.permit_zone));
+  // "17:00 עד 08:00" has a clear order. The model sometimes turns it around.
+  const ranges = [
+    ...raw.matchAll(/(\d{1,2}[:.]\d\d)\s*ו?עד\s*(\d{1,2}[:.]\d\d)/g),
+  ].map(([, from, to]) => `${clock(from)}-${clock(to)}`);
+  for (const range of ranges) {
+    const read = sign.windows.filter((w) => `${w.start}-${w.end}` === range);
+    if (read.length < ranges.filter((r) => r === range).length) return false;
+  }
+  const written: string[] = raw.match(/\b\d{1,2}[:.][0-5]\d\b/g) ?? [];
+  // Whole hours without minutes, such as 17-19.
+  for (
+    const [, from, to] of raw.matchAll(
+      /(?<![\d:.])(\d{1,2})\s*[-–]\s*(\d{1,2})(?![\d:.])/g,
+    )
+  ) written.push(`${from}:00`, `${to}:00`);
+  return written.every((time) =>
+    used.has(toMinutes(clock(time)) % 1440)
+  );
+}
+
+/** False when the model's own description of a sign contradicts itself. */
+export function agreesWithItself(e: Evidence): boolean {
+  return e.signs.every((sign) =>
+    sign.windows.length === 0 || (matchesRawText(sign) && isGoodTable(sign))
+  );
+}
+
+/**
+ * What a painted curb says, or null when it does not contradict the sign.
+ * The colors are the Ministry of Transport's: marking 817 (blue and white)
+ * is regulated parking by the sign, 816 (black and white) only makes the
+ * curb visible, 818 is red and white, and 511 is red and yellow.
+ */
+function curbMeaning({ marking, colors }: Evidence["curb"]): string | null {
+  const only = (...allowed: string[]) =>
+    colors.length > 0 && colors.every((c) => allowed.includes(c.toLowerCase()));
+  const has = (color: string) =>
+    colors.some((c) => c.toLowerCase() === color);
+  if (marking === "none") return null;
+  if (marking === "colored") {
+    if (only("blue", "white") && has("blue")) return null;
+    if (only("black", "white") && has("black")) return null;
+    if (only("red", "white") && has("red")) {
+      return "אבן שפה אדומה־לבנה מסמנת שאסור לעצור ולחנות לידה. " +
+        "המערכת לא מכריעה בינה לבין השלט.";
+    }
+    if (only("red", "yellow") && has("yellow")) {
+      return "אבן שפה אדומה־צהובה מסמנת מקום שמיועד רק לכלי רכב מסוימים. " +
+        "המערכת לא מכריעה בינה לבין השלט.";
+    }
+  }
+  return "המערכת לא מכריעה בין השלט לבין הסימון על אבן השפה.";
+}
+
+/**
+ * Whether a line of the timetable applies now. A line such as 19:00-07:00
+ * ends the next morning. After midnight, "days" can mean the evening before
+ * or this day: when the two readings differ the answer is "unclear".
+ */
+function applies(w: SignWindow, now: LocalTime): "yes" | "no" | "unclear" {
+  const today = w.days.includes(now.weekday);
+  if (w.end > w.start) {
+    return today && now.time >= w.start && now.time < w.end ? "yes" : "no";
+  }
+  if (now.time >= w.start) return today ? "yes" : "no";
+  if (now.time >= w.end) return "no";
+  const yesterday = w.days.includes((now.weekday + 6) % 7);
+  return today === yesterday ? (today ? "yes" : "no") : "unclear";
+}
+
+/** The date before or after a date, as YYYY-MM-DD. */
+function shiftDate(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 /** The conditions of section 8.3 that do not depend on the time. */
@@ -450,13 +625,8 @@ function findProblem(e: Evidence): Missing | null {
       "none",
     );
   }
-  if (e.curb.marking !== "none") {
-    return missing(
-      "curb_marking",
-      "המערכת לא מכריעה בין השלט לבין הסימון על אבן השפה.",
-      "none",
-    );
-  }
+  const curb = curbMeaning(e.curb);
+  if (curb !== null) return missing("curb_marking", curb, "none");
 
   if (sign.cut_off === "top") {
     return missing("sign_cut_off", "צלמו גם את השלט שמעל.", "add_photo");
@@ -471,9 +641,21 @@ function findProblem(e: Evidence): Missing | null {
   // 2 · only the patterns P-1 to P-3, with no other text on the sign.
   // Checked before legibility, since another photo would not help.
   if (
-    sign.restriction === "other" || sign.extra_text !== null ||
+    sign.windows.some((w) => w.restriction === "other") ||
+    !sign.notes.every((note) => isHarmless(note, sign.windows)) ||
     UNSUPPORTED_WORDS.test(sign.text_raw ?? "") ||
-    sign.time_ranges.length > 1
+    // The text forbids parking, or keeps it for permit holders, but the
+    // timetable does not say when.
+    (FORBIDDEN_WORDS.test(sign.text_raw ?? "") &&
+      !sign.windows.some((w) =>
+        w.restriction === "no_parking" || w.by_permit !== null
+      )) ||
+    (HOLDER_WORDS.test(sign.text_raw ?? "") &&
+      !FREE_WORDS.test(sign.text_raw ?? "") &&
+      !sign.windows.some((w) =>
+        w.permit_zone !== null || w.restriction === "permit_only" ||
+        w.restriction === "unknown"
+      ))
   ) {
     return missing(
       "unsupported_sign",
@@ -495,32 +677,44 @@ function findProblem(e: Evidence): Missing | null {
       "retake",
     );
   }
-  if (sign.restriction === "unknown") {
+  if (sign.windows.some((w) => w.restriction === "unknown")) {
     return missing(
       "unsupported_sign",
       "השלט כולל טקסט או הגבלה שהמערכת לא מפרשת.",
       "none",
     );
   }
-  if (!sign.days?.length || sign.time_ranges.length === 0) {
+  if (
+    sign.windows.length === 0 || sign.windows.some((w) => w.days.length === 0)
+  ) {
     return missing(
       "schedule_unreadable",
       "הימים או השעות בשלט לא נקלטו. צלמו שוב מקרוב.",
       "retake",
     );
   }
-  if (sign.restriction === "permit_only" && sign.permit_zone === null) {
+  if (
+    sign.windows.some((w) =>
+      (w.restriction === "permit_only" || w.restriction === "by_permit") &&
+      w.permit_zone === null
+    )
+  ) {
     return missing(
       "permit_zone_unreadable",
       "אזור התו בשלט לא נקלט. צלמו שוב מקרוב.",
       "retake",
     );
   }
-  // A paid sign that does not say so, or a zone on another kind of sign,
-  // contradicts itself.
+  // A paid line on a sign that does not mention payment, or a zone on
+  // another kind of line, contradicts itself.
   if (
-    (sign.restriction === "paid" && sign.payment !== "required") ||
-    (sign.restriction !== "permit_only" && sign.permit_zone !== null)
+    sign.windows.some((w) =>
+      (w.restriction === "paid" && sign.payment !== "required") ||
+      (w.restriction !== "permit_only" && w.restriction !== "by_permit" &&
+        w.permit_zone !== null) ||
+      (w.restriction !== "by_permit" && w.by_permit !== null) ||
+      w.start === w.end
+    )
   ) {
     return missing(
       "unsupported_sign",
@@ -528,16 +722,11 @@ function findProblem(e: Evidence): Missing | null {
       "none",
     );
   }
-  const { start, end } = sign.time_ranges[0];
-  if (end <= start) {
-    return missing(
-      "overnight_window",
-      "השלט מתייחס לשעות שעוברות את חצות, והמערכת עוד לא תומכת בזה.",
-      "none",
-    );
-  }
   // 7 · a low score only lowers the answer.
-  if (sign.confidence < MIN_CONFIDENCE || !matchesRawText(sign)) {
+  if (
+    sign.confidence < MIN_CONFIDENCE || !matchesRawText(sign) ||
+    !isGoodTable(sign)
+  ) {
     return missing(
       "low_confidence",
       "השלט לא נקרא בביטחון מספיק. צלמו שוב מקרוב.",
@@ -567,12 +756,14 @@ export function decide(
     permit_input: permit,
     status: "uncertain",
     allowed_until_local: null,
-    payment_required: sign?.payment === "required"
+    payment_required: sign?.windows.some((w) => w.by_permit !== null)
+      ? null // it depends on the row and on the permit
+      : sign?.payment === "required"
       ? true
       : sign?.payment === "not_required"
       ? false
       : null,
-    required_permit_zone: sign?.permit_zone ?? null,
+    required_permit_zone: null,
     matched_restrictions: [],
     observed_evidence: observed(evidence),
     missing_information: [],
@@ -597,29 +788,28 @@ export function decide(
   const problem = findProblem(evidence);
   if (problem !== null || sign === null) return uncertain(problem!);
 
-  const days = sign.days!;
-  const { start, end } = sign.time_ranges[0];
-  // The start minute is inside the window, the end minute is outside.
-  const dayMatches = days.includes(local.weekday);
-  const applies = dayMatches && local.time >= start && local.time < end;
-  result.matched_restrictions = [{
-    pattern: sign.restriction === "permit_only"
+  const active = sign.windows.filter((w) => applies(w, local) === "yes");
+  result.matched_restrictions = active.map((w) => ({
+    pattern: w.restriction === "permit_only" || w.restriction === "by_permit"
       ? "P-1"
-      : sign.restriction === "no_parking"
+      : w.restriction === "no_parking"
       ? "P-2"
       : "P-3",
     sign_id: sign.id,
     image_indexes: sign.image_indexes,
-    days,
-    start,
-    end,
-    applies_now: applies,
-  }];
+    days: w.days,
+    start: w.start,
+    end: w.end,
+    applies_now: true,
+  }));
 
-  // 5 · holidays, and dates the list does not cover.
+  // 5 · holidays, and dates the list does not cover. The early morning can
+  // still belong to the evening before.
+  const overnight = sign.windows.some((w) => w.end <= w.start);
   if (
     HOLIDAYS.has(local.date) || local.date < COVERED_FROM ||
-    local.date > COVERED_TO
+    local.date > COVERED_TO ||
+    (overnight && HOLIDAYS.has(shiftDate(local.date, -1)))
   ) {
     return uncertain({
       code: "holiday_unknown",
@@ -628,27 +818,120 @@ export function decide(
       action: "none",
     });
   }
-  if (!applies) {
+  if (sign.windows.some((w) => applies(w, local) === "unclear")) {
+    return uncertain({
+      code: "overnight_window",
+      message_he: "ההגבלה עוברת את חצות, ולא ברור מהשלט אם היא חלה " +
+        "בלילה הזה.",
+      action: "none",
+    });
+  }
+  if (active.length === 0) {
     return uncertain({
       code: "outside_window",
-      message_he: !dayMatches
-        ? `השלט מתייחס לימים ${daysText(days)} בלבד.`
-        : local.time < start
-        ? `ההגבלה שבשלט מתחילה ב־${start}, והשלט לא אומר מה חל לפני כן.`
-        : `ההגבלה שבשלט חלה עד ${end}, והשלט לא אומר מה חל אחרי השעה הזו.`,
+      message_he: outsideText(sign.windows, local),
       action: "none",
     });
   }
 
-  if (sign.restriction === "no_parking") {
+  // Several lines at the same time: a prohibition wins. Otherwise they have
+  // to be of one kind and one zone.
+  const window = active.find((w) => w.restriction === "no_parking") ??
+    active[0];
+  if (
+    window.restriction !== "no_parking" &&
+    active.some((w) =>
+      w.restriction !== window.restriction ||
+      normalizeZone(w.permit_zone ?? "") !==
+        normalizeZone(window.permit_zone ?? "")
+    )
+  ) {
+    return uncertain({
+      code: "conflicting_sources",
+      message_he: "בשעה זו חלות לפי השלט שתי הגבלות שונות, " +
+        "והמערכת לא מכריעה ביניהן.",
+      action: "none",
+    });
+  }
+  if (window.restriction === "by_permit" && active.length > 1) {
+    return uncertain({
+      code: "conflicting_sources",
+      message_he: "בשעה זו חלות לפי השלט שתי שורות שונות, " +
+        "והמערכת לא מכריעה ביניהן.",
+      action: "none",
+    });
+  }
+  const until = active.length === 1 ? window.end : null;
+
+  // In a permit table the driver's column gives the rule of the row.
+  const table = window.by_permit;
+  const same = table !== null && table.zone === table.none; // for everybody
+  const ownZone = permit.kind === "zone" &&
+    normalizeZone(permit.zone) === normalizeZone(window.permit_zone ?? "");
+  if (table !== null && !same && permit.kind === "not_specified") {
+    result.required_permit_zone = window.permit_zone;
+    return uncertain({
+      code: "permit_zone_unknown",
+      message_he: `האם יש לך תו לאזור ${window.permit_zone}?`,
+      action: "answer_permit",
+    });
+  }
+  const rule = table === null
+    ? window.restriction
+    : ownZone
+    ? table.zone
+    : permit.kind === "zone"
+    ? table.other
+    : table.none;
+  const setUntil = () => {
+    if (until === null) return;
+    const nextDay = window.end <= window.start && local.time >= window.start;
+    result.allowed_until_local = israelIso(
+      nextDay ? shiftDate(local.date, 1) : local.date,
+      until,
+    );
+  };
+
+  // On a sign with paid hours and other hours, only the paid ones cost.
+  if (rule === "paid") {
+    result.payment_required = true;
+  } else if (sign.windows.some((w) => w.restriction === "paid")) {
+    result.payment_required = null;
+  }
+
+  if (rule === "no_parking" && table !== null && !same) {
     result.status = "prohibited";
-    result.explanation_he = `לפי השלט, אסור לחנות כאן עד ${end}.`;
-  } else if (sign.restriction === "paid") {
+    result.required_permit_zone = window.permit_zone;
+    result.explanation_he = table.other === "no_parking"
+      ? `בשעה זו השלט מתיר חניה רק לבעלי תו לאזור ${window.permit_zone}.`
+      : "בשעה זו השלט מתיר חניה רק לבעלי תו חניה.";
+  } else if (rule === "no_parking") {
+    result.status = "prohibited";
+    result.explanation_he = `לפי השלט, אסור לחנות כאן עד ${window.end}.`;
+  } else if (rule === "free") {
     result.status = "allowed";
-    result.explanation_he = "לפי השלט, מותר לחנות כאן עכשיו בתשלום. " +
-      "השלט לא אומר כמה זמן מותר לחנות.";
+    result.payment_required = false;
+    if (ownZone && !same) result.required_permit_zone = window.permit_zone;
+    setUntil();
+    result.explanation_he = (same
+      ? "לפי השלט, בשעה זו החניה כאן חינם לכולם. "
+      : "לפי השלט, בשעה זו החניה כאן חינם עם התו שלך. ") +
+      (sign.notes.some((n) => n.kind === "time_limit")
+        ? "יש בשלט הגבלה על משך החניה, קראו אותה למטה."
+        : "אחרי השעות האלה צריך לבדוק שוב.");
+  } else if (rule === "paid") {
+    result.status = "allowed";
+    result.explanation_he = "לפי השלט, מותר לחנות כאן עכשיו בתשלום" +
+      (until === null ? ". " : `. שעות התשלום הן עד ${until}. `) +
+      (sign.notes.some((n) => n.kind === "time_limit")
+        ? "יש בשלט הגבלה על משך החניה, קראו אותה למטה."
+        : "השלט לא אומר כמה זמן מותר לחנות.") +
+      (table === null && sign.notes.some((n) => n.kind === "resident_benefit")
+        ? " יש בשלט הטבה לתושבים או לבעלי תו, והיא לא נבדקה."
+        : "");
   } else {
-    const zone = sign.permit_zone!;
+    const zone = window.permit_zone!;
+    result.required_permit_zone = zone;
     // 6 · the permit is never assumed.
     if (permit.kind === "not_specified") {
       return uncertain({
@@ -657,15 +940,14 @@ export function decide(
         action: "answer_permit",
       });
     }
-    if (
-      permit.kind === "zone" &&
-      normalizeZone(permit.zone) === normalizeZone(zone)
-    ) {
+    if (ownZone) {
       result.status = "allowed";
-      result.allowed_until_local = israelIso(local.date, end);
+      setUntil();
       result.explanation_he =
         `בשעה זו החניה מיועדת לבעלי תו לאזור ${zone}, ויש לך תו מתאים. ` +
-        `השלט לא אומר מה חל אחרי ${end}.`;
+        (until === null || sign.windows.length > 1
+          ? "אחרי השעות האלה צריך לבדוק שוב."
+          : `השלט לא אומר מה חל אחרי ${until}.`);
     } else {
       result.status = "prohibited";
       result.explanation_he =
@@ -675,13 +957,29 @@ export function decide(
   return result;
 }
 
+/** Why no line of the sign applies now. */
+function outsideText(windows: SignWindow[], now: LocalTime): string {
+  if (windows.length > 1) {
+    return "השעה עכשיו מחוץ לשעות שכתובות בשלט, והשלט לא אומר מה חל בה.";
+  }
+  const { days, start, end } = windows[0];
+  if (!days.includes(now.weekday)) {
+    return `השלט מתייחס לימים ${daysText(days)} בלבד.`;
+  }
+  return now.time < start
+    ? `ההגבלה שבשלט מתחילה ב־${start}, והשלט לא אומר מה חל לפני כן.`
+    : `ההגבלה שבשלט חלה עד ${end}, והשלט לא אומר מה חל אחרי השעה הזו.`;
+}
+
 function observed(e: Evidence): SignResult["observed_evidence"] {
   const items: SignResult["observed_evidence"] = [];
   for (const sign of e.signs) {
-    const texts = [sign.text_raw];
-    if (sign.extra_text && !sign.text_raw?.includes(sign.extra_text)) {
-      texts.push(sign.extra_text);
-    }
+    const plain = (value: string) => value.replace(/\s+/g, " ").trim();
+    const raw = plain(sign.text_raw ?? "");
+    const texts = [
+      sign.text_raw,
+      ...sign.notes.map((n) => n.text).filter((t) => !raw.includes(plain(t))),
+    ];
     const base = {
       image_indexes: sign.image_indexes,
       colors: [],
@@ -716,6 +1014,6 @@ export function isConsistent(r: SignResult): boolean {
   if (r.allowed_until_local !== null && r.status !== "allowed") return false;
   if (r.status === "uncertain") return r.missing_information.length > 0;
   return r.missing_information.length === 0 &&
-    r.matched_restrictions.length === 1 &&
-    r.matched_restrictions[0].applies_now;
+    r.matched_restrictions.length > 0 &&
+    r.matched_restrictions.every((m) => m.applies_now);
 }

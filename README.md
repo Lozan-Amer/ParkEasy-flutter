@@ -12,7 +12,7 @@ Team: **Lozan Amer** and **Ghazal Abu Shibly**.
 
 This is the Flutter (Dart) version of the app. It is written from scratch,
 using the earlier Lovable web prototype only as a reference for the
-design and the data model, and it reuses the prototype's Supabase backend.
+design and the data model. The server is the team's own Supabase project.
 
 ## Sprint 01 features
 
@@ -28,7 +28,7 @@ design and the data model, and it reuses the prototype's Supabase backend.
 The table follows the order in which a user meets the features; the
 numbers match the PRD file names.
 
-## Sprint 02 features
+## Sprint 03 features
 
 New features, taken from requirements of the product PRD that Sprint 01 did
 not cover.
@@ -52,7 +52,8 @@ Status: all the features above are implemented and covered by automatic tests.
   `http` (destination search through Nominatim), `url_launcher` (navigation apps),
   `image_picker` + `image` (photos),
   `shared_preferences` (offline copy of "my car")
-- A Supabase Edge Function (TypeScript) with a vision model, for the sign check
+- A Supabase Edge Function (TypeScript) with a vision model (Google Gemini
+  API), for the sign check
 - `flutter_localizations` for Hebrew and right-to-left layout
 
 ## Project structure
@@ -86,7 +87,7 @@ test/                    unit and widget tests (257)
 integration_test/       on-device tests for a wrong phone clock
 supabase/
   functions/check-sign/  server side of the sign check (feature 7)
-  sql/                   rules of the community score (feature 9)
+  sql/                   the database: schema, and the score rules (feature 9)
 docs/
   prd/                   feature PRDs (Word + PDF) and their screenshots
 ```
@@ -180,14 +181,29 @@ signed-in session on the emulator is lost and must be restored.
 The phone sends the photo to the Edge Function `check-sign`. The vision model
 only extracts what is written on the sign; the decision (allowed, prohibited
 or not enough information) is made by fixed rules in `rules.ts`. The photo and
-the answer are not stored. The key of the AI service exists only in the
-server's secrets.
+the answer are not stored on our server. The function asks one Gemini model,
+and a second one if the first is busy. The key exists only in the server's
+secrets (`GEMINI_API_KEY`). On the free tier Google may use the content that
+it receives to improve its products, so photograph only the sign.
 
 ### Community score (feature 9)
 
 Only the database changes the score (NFR-15): +10 for a report, -10 when its
-reporter cancels it. The rules are in `supabase/sql/community_score.sql`,
-which has to be run once in the project's database.
+reporter cancels it. The rules are in `supabase/sql/community_score.sql`.
+
+### Setting up a new server
+
+The team's server is ready, so this is needed only for another copy of it:
+
+1. Create an empty Supabase project. In its SQL editor run
+   `supabase/sql/schema.sql` and then `supabase/sql/community_score.sql`.
+2. In Authentication > Providers > Email, turn off "Confirm email".
+3. In Edge Functions > Secrets, add `GEMINI_API_KEY` (from Google AI Studio).
+4. Deploy the function with the Supabase CLI:
+   ```
+   supabase functions deploy check-sign --no-verify-jwt --project-ref YOUR-PROJECT-ID
+   ```
+   The function checks the logged-in user by itself.
 
 ### Time
 

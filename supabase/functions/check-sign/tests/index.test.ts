@@ -5,7 +5,7 @@ import { beforeEach, test } from "node:test";
 const env: Record<string, string> = {
   SUPABASE_URL: "https://auth.test",
   SUPABASE_ANON_KEY: "anon",
-  LOVABLE_API_KEY: "secret-key",
+  GEMINI_API_KEY: "secret-key",
 };
 // deno-lint-ignore no-explicit-any
 (globalThis as any).Deno = {
@@ -21,14 +21,17 @@ const good = JSON.stringify({
     id: "s1",
     image_indexes: [0],
     text_raw: "כל השבוע 00:00-24:00 לבעלי תו אזורי 3 בלבד",
-    days: [0, 1, 2, 3, 4, 5, 6],
-    time_ranges: [{ start: "00:00", end: "24:00" }],
-    restriction: "permit_only",
-    permit_zone: "3",
+    windows: [{
+      days: [0, 1, 2, 3, 4, 5, 6],
+      start: "00:00",
+      end: "24:00",
+      restriction: "permit_only",
+      permit_zone: "3",
+    }],
     payment: "not_mentioned",
     arrow: "none",
     cut_off: "none",
-    extra_text: null,
+    notes: [],
     legibility: "ok",
     confidence: 0.9,
   }],
@@ -39,11 +42,13 @@ const good = JSON.stringify({
 let userId: string | null;
 let answers: (string | number)[];
 let sent: string[];
+let neverAnswers: number; // how many calls hang until they are stopped
 
 beforeEach(() => {
   userId = crypto.randomUUID();
   answers = [good];
   sent = [];
+  neverAnswers = 0;
 });
 
 globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
@@ -53,6 +58,12 @@ globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
       : Response.json({ id: userId, email: "driver@example.com" });
   }
   sent.push(String(init?.body));
+  if (neverAnswers-- > 0) {
+    const signal = init!.signal!;
+    return new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason));
+    });
+  }
   const answer = answers.shift()!;
   return typeof answer === "number"
     ? new Response("no", { status: answer })
@@ -97,32 +108,63 @@ test("without a logged-in driver the call is refused (NFR-17)", async () => {
   assert.equal(sent.length, 0);
 });
 
-test("an invalid output is asked for again once (NFR-19)", async () => {
+test("an invalid output is replaced by the second model's (NFR-19)", async () => {
   answers = ["{broken", good];
   assert.equal((await call({ images: [JPEG] })).status, 200);
-  answers = ["{broken", '{"status":"allowed"}', good];
+  answers = ["{broken", '{"status":"allowed"}', "{broken", good];
   const failed = await call({ images: [JPEG] });
   assert.equal(failed.status, 502);
   assert.deepEqual(failed.json, { error: "invalid_model_output" });
 });
 
-test("a model without JSON mode is called again without it", async () => {
-  answers = [400, good];
+test("a contradicting output is read again, and is never trusted", async () => {
+  // The hours in the timetable are not the ones in the copied text.
+  const turned = good.replace("00:00-24:00", "מ-19:00 עד 07:00");
+  answers = [turned, good];
+  const second = await call({ images: [JPEG] });
+  assert.equal(second.json.required_permit_zone, "3");
+  assert.equal(sent.length, 2);
+  answers = [turned, 503, turned];
+  const doubtful = await call({ images: [JPEG] });
+  assert.equal(doubtful.status, 200);
+  assert.equal(doubtful.json.missing_information[0].code, "low_confidence");
+});
+
+test("when the first model is busy, the second one is asked", async () => {
+  answers = [503, good];
   assert.equal((await call({ images: [JPEG] })).status, 200);
-  assert.ok(sent[0].includes("json_object"));
-  assert.ok(!sent[1].includes("json_object"));
+  assert.notEqual(JSON.parse(sent[0]).model, JSON.parse(sent[1]).model);
+});
+
+test("a slow model: the next one is asked, up to 17 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settle = () => new Promise((done) => setImmediate(done));
+  const wait = async (ms: number) => {
+    await settle();
+    t.mock.timers.tick(ms);
+    await settle();
+  };
+  neverAnswers = 1;
+  const slow = call({ images: [JPEG] });
+  await wait(3_999);
+  assert.equal(sent.length, 1);
+  await wait(1);
+  assert.equal(sent.length, 2);
+  assert.equal((await slow).status, 200);
+
+  neverAnswers = 3;
+  const stuck = call({ images: [JPEG] });
+  for (const ms of [4_000, 4_000, 9_000]) await wait(ms);
+  assert.deepEqual((await stuck).json, { error: "model_timeout" });
+  assert.equal(sent.length, 5);
 });
 
 test("a model error is a technical problem, never an answer", async () => {
-  answers = [500];
+  answers = [500, 429, 503];
   const r = await call({ images: [JPEG] });
   assert.equal(r.status, 503);
   assert.equal(r.json.status, undefined);
-  answers = [402];
-  assert.equal(
-    (await call({ images: [JPEG] })).json.error,
-    "ai_credits_used_up",
-  );
+  assert.equal(sent.length, 3);
 });
 
 test("a changed scan_id, or another driver's, is refused", async () => {

@@ -14,7 +14,7 @@ product PRD (ParkEasy PRD v1.0).
 | Report a free spot (FR-10 – FR-12) | Lozan Amer | [PDF](ParkEasy_PRD_Feature5_Report_Spot.pdf) · [Word](ParkEasy_PRD_Feature5_Report_Spot.docx) |
 | "Taken" and cancel my report (FR-15, FR-26) | Lozan Amer | [PDF](ParkEasy_PRD_Feature6_Report_Actions.pdf) · [Word](ParkEasy_PRD_Feature6_Report_Actions.docx) |
 
-Sprint 02:
+Sprint 03:
 
 | Feature | Owner | File |
 |---------|-------|------|
