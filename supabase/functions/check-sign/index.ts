@@ -8,6 +8,7 @@
 // database, so a check cannot change reports, the map or the score (FR-34).
 
 import {
+  agreesWithItself,
   decide,
   type Evidence,
   isConsistent,
@@ -18,13 +19,21 @@ import {
 import { SYSTEM_PROMPT, USER_PROMPT } from "./prompt.ts";
 
 const GATEWAY_URL = Deno.env.get("AI_GATEWAY_URL") ??
-  "https://ai.gateway.lovable.dev/v1/chat/completions";
-const MODEL = Deno.env.get("AI_MODEL") ?? "google/gemini-3.7-flash";
-const API_KEY = Deno.env.get("AI_API_KEY") ??
-  Deno.env.get("LOVABLE_API_KEY") ?? "";
+  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+/**
+ * The next one is asked when the one before is busy, slow or contradicts
+ * itself, and the first good answer counts. The free models are often busy for a moment.
+ */
+const MODELS = [
+  "gemini-3.1-flash-lite",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+];
+const API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 
 /** The app stops waiting after 20 s (NFR-16), so the server stops earlier. */
-const MODEL_BUDGET_MS = 17_000;
+const MODEL_BUDGET_MS = 17_000; // for all of the models together
+const PATIENCE_MS = 4_000; // then the next model is asked as well
 const MAX_BASE64_LENGTH = 2_800_000; // about 2 MB per photo
 const EVIDENCE_LIFETIME_MS = 15 * 60_000; // NFR-18
 const CHECKS_PER_DAY = 30; // Q-17
@@ -61,7 +70,8 @@ async function requireUser(request: Request): Promise<string> {
   const response = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
     headers: {
       Authorization: authorization,
-      apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+      apikey: Deno.env.get("SUPABASE_ANON_KEY") ??
+        request.headers.get("apikey") ?? "",
     },
   });
   const user = response.ok ? await response.json() : null;
@@ -101,9 +111,9 @@ function readImages(value: unknown): string[] {
 }
 
 async function callModel(
+  model: string,
   images: string[],
   signal: AbortSignal,
-  jsonMode = true,
 ): Promise<string> {
   // Only the photos and the fixed instructions are sent: no name, email,
   // user id, location, permit or time (NFR-18).
@@ -115,8 +125,9 @@ async function callModel(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: MODEL,
-      ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+      model,
+      reasoning_effort: "low",
+      response_format: { type: "json_object" },
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         {
@@ -132,43 +143,71 @@ async function callModel(
       ],
     }),
   });
-  if (response.status === 400 && jsonMode) {
-    // Some models do not accept JSON mode. The prompt asks for JSON too.
-    await response.body?.cancel();
-    return callModel(images, signal, false);
-  }
   if (!response.ok) {
-    // The status only: the gateway's text could repeat the request.
-    console.error("model call failed", response.status);
+    // The status only: the service's text could repeat the request.
+    console.error("model call failed", model, response.status);
     await response.body?.cancel();
-    throw new Failure(
-      503,
-      response.status === 402 ? "ai_credits_used_up" : "model_unavailable",
-    );
+    throw new Failure(503, "model_unavailable");
   }
   const answer = await response.json();
   return String(answer?.choices?.[0]?.message?.content ?? "");
 }
 
-/** FR-29. An invalid output is asked for once more, then given up (NFR-19). */
-async function readSigns(images: string[]): Promise<Evidence> {
+/** FR-29. After the last model the check is given up (NFR-19). */
+function readSigns(images: string[]): Promise<Evidence> {
   if (API_KEY === "") throw new Failure(503, "ai_key_missing");
-  const signal = AbortSignal.timeout(MODEL_BUDGET_MS);
-  try {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const evidence = parseEvidence(
-        await callModel(images, signal),
-        images.length,
-      );
-      if (evidence !== null) return evidence;
-    }
-  } catch (error) {
-    if (error instanceof Failure) throw error;
-    throw signal.aborted
-      ? new Failure(504, "model_timeout")
-      : new Failure(503, "model_unavailable");
-  }
-  throw new Failure(502, "invalid_model_output");
+  return new Promise((resolve, reject) => {
+    const stop = new AbortController();
+    let started = 0;
+    let running = 0;
+    let doubtful: Evidence | undefined; // better than no answer at all
+    let patience: ReturnType<typeof setTimeout> | undefined;
+    const budget = setTimeout(
+      () => stop.abort(new DOMException("too slow", "TimeoutError")),
+      MODEL_BUDGET_MS,
+    );
+    const finish = () => {
+      clearTimeout(budget);
+      clearTimeout(patience);
+      stop.abort(); // the slower calls are not needed any more
+    };
+
+    const askNext = async () => {
+      clearTimeout(patience);
+      const model = MODELS[started++];
+      running++;
+      if (started < MODELS.length) patience = setTimeout(askNext, PATIENCE_MS);
+      try {
+        const evidence = parseEvidence(
+          await callModel(model, images, stop.signal),
+          images.length,
+        );
+        if (evidence === null) throw new Failure(502, "invalid_model_output");
+        if (!agreesWithItself(evidence)) {
+          doubtful = evidence; // rules.ts answers "uncertain" for it
+          throw new Failure(502, "invalid_model_output");
+        }
+        finish();
+        resolve(evidence);
+      } catch (error) {
+        running--;
+        if (started < MODELS.length && !stop.signal.aborted) {
+          askNext();
+        } else if (running === 0) {
+          finish();
+          if (doubtful !== undefined) return resolve(doubtful);
+          reject(
+            error instanceof Failure
+              ? error
+              : (error as Error)?.name === "TimeoutError"
+              ? new Failure(504, "model_timeout")
+              : new Failure(503, "model_unavailable"),
+          );
+        }
+      }
+    };
+    askNext();
+  });
 }
 
 // ---- scan_id ----------------------------------------------------------
